@@ -33,6 +33,7 @@
           "pages": [
             "page/index",
             "page/egg-select",
+            "page/menu",
             "page/feed",
             "page/play",
             "page/shop",

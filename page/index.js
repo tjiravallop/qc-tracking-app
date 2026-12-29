@@ -9,13 +9,11 @@ import {
   bindConfirmKey,
   bindCrown,
   makeButton,
-  makeStatBar,
   makeText,
   parseParams,
   statColor,
   unbindConfirmKey,
   unbindCrown,
-  updateStatBar,
 } from '../utils/ui-helpers';
 import {
   cleanPet,
@@ -27,25 +25,19 @@ import {
   syncHealthData,
   warmEgg,
 } from '../shared/engine';
-import { getSpecies } from '../shared/species';
-import { CARE_RULES, STAGE, STAGE_LABELS } from '../shared/constants';
+import { CARE_RULES, STAGE } from '../shared/constants';
 
 const DOCK_ITEMS = [
-  { id: 'feed', label: 'FEED', x: 76, y: 332, w: 80, h: 48, color: 0x0ea5e9 },
-  { id: 'play', label: 'PLAY', x: 162, y: 332, w: 80, h: 48, color: 0x22c55e },
-  { id: 'clean', label: 'CLEAN', x: 248, y: 332, w: 80, h: 48, color: 0x06b6d4 },
-  { id: 'shop', label: 'SHOP', x: 334, y: 332, w: 72, h: 48, color: 0xf59e0b },
-  { id: 'stat', label: 'STAT', x: 102, y: 388, w: 66, h: 44, color: 0x6366f1 },
-  { id: 'dex', label: 'DEX', x: 174, y: 388, w: 62, h: 44, color: 0xa855f7 },
-  { id: 'garden', label: 'GRDN', x: 242, y: 388, w: 68, h: 44, color: 0x10b981 },
-  { id: 'set', label: 'SET', x: 316, y: 388, w: 62, h: 44, color: 0x64748b },
+  { id: 'feed', label: 'FEED', x: 84, y: 368, w: 98, h: 48, textColor: 0x7dd3fc },
+  { id: 'play', label: 'PLAY', x: 191, y: 368, w: 98, h: 48, textColor: 0x86efac },
+  { id: 'menu', label: 'MENU', x: 298, y: 368, w: 98, h: 48, textColor: 0xf8fafc },
 ];
 
 const POOP_SPOTS = [
-  { x: 84, y: 236 },
-  { x: 348, y: 236 },
-  { x: 84, y: 280 },
-  { x: 348, y: 280 },
+  { x: 86, y: 248 },
+  { x: 346, y: 248 },
+  { x: 96, y: 294 },
+  { x: 336, y: 294 },
 ];
 
 Page({
@@ -57,10 +49,12 @@ Page({
     this.timer = null;
     this.widgets = {};
     this.poopWidgets = [];
-    this.lastSub = '';
-    this.lastStatus = '';
+    this.lastHeader = '';
+    this.lastAlert = '';
     this.lastPetSrc = '';
     this.lastAuraKey = '';
+    this.lastHungerArcKey = '';
+    this.lastHappyArcKey = '';
     this.renderedPoops = -1;
     this.renderedBannerMode = null;
   },
@@ -121,7 +115,6 @@ Page({
   drawScene(nowMs) {
     const st = this.state;
     const pet = st.pet;
-    const sp = getSpecies(pet.speciesId);
 
     // Full-screen 480x480 AMOLED background
     createWidget(widget.IMG, {
@@ -132,48 +125,83 @@ Page({
       src: `bgs/bg_${st.activeBg || 'meadow'}.png`,
     });
 
-    // Top circular-safe header: Name / Stage / Coins
-    this.widgets.nameText = makeText({
-      x: 112,
-      y: 28,
-      w: 256,
+    // Curved Left (Hunger) & Right (Mood) Bezel Progress Arcs
+    createWidget(widget.ARC, {
+      x: 12,
+      y: 12,
+      w: 456,
+      h: 456,
+      radius: 228,
+      start_angle: 150,
+      end_angle: 210,
+      line_width: 7,
+      color: 0x1e293b,
+    });
+    this.widgets.hungerArc = createWidget(widget.ARC, {
+      x: 12,
+      y: 12,
+      w: 456,
+      h: 456,
+      radius: 228,
+      start_angle: 150,
+      end_angle: 210,
+      line_width: 7,
+      color: statColor(pet.hunger),
+    });
+    this.updateLeftArc(pet.hunger);
+
+    createWidget(widget.ARC, {
+      x: 12,
+      y: 12,
+      w: 456,
+      h: 456,
+      radius: 228,
+      start_angle: -30,
+      end_angle: 30,
+      line_width: 7,
+      color: 0x1e293b,
+    });
+    this.widgets.happyArc = createWidget(widget.ARC, {
+      x: 12,
+      y: 12,
+      w: 456,
+      h: 456,
+      radius: 228,
+      start_angle: -30,
+      end_angle: 30,
+      line_width: 7,
+      color: statColor(pet.happiness),
+    });
+    this.updateRightArc(pet.happiness);
+
+    makeText({ x: 44, y: 342, w: 22, h: 18, size: 12, color: 0x64748b, text: 'H' });
+    makeText({ x: 414, y: 342, w: 22, h: 18, size: 12, color: 0x64748b, text: 'M' });
+
+    // Minimal 1-line top header: NAME · COINS
+    const headerVal = `${pet.name} · ${st.coins}C`;
+    this.widgets.headerText = makeText({
+      x: 110,
+      y: 34,
+      w: 260,
       h: 30,
-      size: 24,
+      size: 21,
       color: COLORS.text,
-      text: pet.name,
+      text: headerVal,
     });
-    const subVal = `${STAGE_LABELS[pet.stage]} · ${st.coins}C`;
-    this.widgets.subText = makeText({
-      x: 100,
-      y: 56,
-      w: 280,
-      h: 24,
-      size: 16,
-      color: COLORS.yellow,
-      text: subVal,
-    });
-    this.lastSub = subVal;
+    this.lastHeader = headerVal;
 
-    // Compact Hunger / Happy / Energy bars
-    makeText({ x: 86, y: 84, w: 30, h: 18, size: 14, color: COLORS.muted, text: 'H' });
-    this.widgets.hungerBar = makeStatBar(116, 88, 66, 10, pet.hunger / 100, statColor(pet.hunger));
-    makeText({ x: 188, y: 84, w: 30, h: 18, size: 14, color: COLORS.muted, text: 'M' });
-    this.widgets.happyBar = makeStatBar(218, 88, 66, 10, pet.happiness / 100, statColor(pet.happiness));
-    makeText({ x: 290, y: 84, w: 30, h: 18, size: 14, color: COLORS.muted, text: 'E' });
-    this.widgets.energyBar = makeStatBar(320, 88, 66, 10, pet.energy / 100, statColor(pet.energy));
-
-    // Status pill (Egg progress / Sick / Runaway / Sleeping / Evolve)
-    const statusVal = this.computeBannerText(sp, nowMs);
-    this.widgets.statusText = makeText({
+    // Conditional micro-alert (empty during normal healthy awake play)
+    const alertVal = this.computeAlertText(nowMs);
+    this.widgets.alertText = makeText({
       x: 100,
-      y: 106,
+      y: 66,
       w: 280,
-      h: 24,
-      size: 16,
+      h: 22,
+      size: 14,
       color: COLORS.blue,
-      text: statusVal,
+      text: alertVal,
     });
-    this.lastStatus = statusVal;
+    this.lastAlert = alertVal;
 
     // Aura overlay behind creature (when ascended)
     const showAura = Boolean(pet.hasAura && !pet.isRunaway);
@@ -204,21 +232,21 @@ Page({
     // Poop sprites
     this.renderPoops(pet.poops);
 
-    // Special prominent action button above dock when Evolve / Ascend / Runaway
+    // Special prominent action pill between pet and dock
     this.renderActionBanner();
 
-    // Crown selection indicator ring
+    // Sleek cyan Crown selection cursor ring
     this.widgets.dockCursor = createWidget(widget.STROKE_RECT, {
-      x: DOCK_ITEMS[0].x - 3,
-      y: DOCK_ITEMS[0].y - 3,
-      w: DOCK_ITEMS[0].w + 6,
-      h: DOCK_ITEMS[0].h + 6,
-      radius: 15,
-      line_width: 3,
-      color: COLORS.yellow,
+      x: DOCK_ITEMS[0].x - 2,
+      y: DOCK_ITEMS[0].y - 2,
+      w: DOCK_ITEMS[0].w + 4,
+      h: DOCK_ITEMS[0].h + 4,
+      radius: 26,
+      line_width: 2,
+      color: 0x38bdf8,
     });
 
-    // Two-row circular-safe action dock
+    // Single-row 3 dark rounded pill dock
     for (let i = 0; i < DOCK_ITEMS.length; i += 1) {
       const item = DOCK_ITEMS[i];
       makeButton({
@@ -226,11 +254,11 @@ Page({
         y: item.y,
         w: item.w,
         h: item.h,
-        radius: 12,
-        normalColor: item.color,
-        pressColor: COLORS.btnPress,
-        color: 0x0b101e,
-        size: i < 4 ? 17 : 15,
+        radius: 24,
+        normalColor: 0x162032,
+        pressColor: 0x334155,
+        color: item.textColor,
+        size: 16,
         text: item.label,
         onClick: () => {
           this.selectedIdx = i;
@@ -252,20 +280,59 @@ Page({
     return '';
   },
 
-  computeBannerText(sp, nowMs) {
+  computeAlertText(nowMs) {
     const pet = this.state.pet;
     if (pet.isRunaway) {
-      return `AWAY: ${pet.runawayStepsWalked}/${CARE_RULES.runawayRescueSteps} STEPS`;
+      return `AWAY ${pet.runawayStepsWalked}/${CARE_RULES.runawayRescueSteps}`;
     }
-    if (pet.readyToEvolve) return pet.stage === STAGE.EGG ? 'READY TO HATCH!' : 'READY TO EVOLVE!';
-    if (pet.readyToAscend) return 'BOND 100% - ASCEND!';
+    if (pet.readyToEvolve || pet.readyToAscend) return '';
     if (pet.stage === STAGE.EGG) {
-      return `TAP TO WARM ${Math.floor(pet.hatchProgress)}/${pet.hatchTarget}`;
+      return `WARM ${Math.floor(pet.hatchProgress)}/${pet.hatchTarget}`;
     }
-    if (pet.isSick) return pet.sickReason === 'tummy' ? 'TUMMY ACHE! USE MED' : 'SICK! USE MEDICINE';
+    if (pet.isSick) return pet.sickReason === 'tummy' ? 'TUMMY ACHE · MED' : 'SICK · USE MED';
     const pose = getCurrentPose(this.state, nowMs, '');
-    if (pose === 'sleep') return 'SLEEPING... ZZZ';
-    return pet.hasAura ? `${sp.name} ★` : sp.name;
+    if (pose === 'sleep') return 'SLEEPING · ZZZ';
+    return '';
+  },
+
+  updateLeftArc(val) {
+    if (!this.widgets.hungerArc) return;
+    const pct = Math.max(0, Math.min(1, val / 100));
+    const span = Math.round(60 * pct);
+    const color = statColor(val);
+    const key = `${span}:${color}`;
+    if (key === this.lastHungerArcKey) return;
+    this.lastHungerArcKey = key;
+    if (span < 2) {
+      this.widgets.hungerArc.setProperty(prop.VISIBLE, false);
+      return;
+    }
+    this.widgets.hungerArc.setProperty(prop.VISIBLE, true);
+    this.widgets.hungerArc.setProperty(prop.MORE, {
+      start_angle: 150,
+      end_angle: 150 + span,
+      color,
+    });
+  },
+
+  updateRightArc(val) {
+    if (!this.widgets.happyArc) return;
+    const pct = Math.max(0, Math.min(1, val / 100));
+    const span = Math.round(60 * pct);
+    const color = statColor(val);
+    const key = `${span}:${color}`;
+    if (key === this.lastHappyArcKey) return;
+    this.lastHappyArcKey = key;
+    if (span < 2) {
+      this.widgets.happyArc.setProperty(prop.VISIBLE, false);
+      return;
+    }
+    this.widgets.happyArc.setProperty(prop.VISIBLE, true);
+    this.widgets.happyArc.setProperty(prop.MORE, {
+      start_angle: 30 - span,
+      end_angle: 30,
+      color,
+    });
   },
 
   renderPoops(count) {
@@ -312,14 +379,14 @@ Page({
     if (mode === 'hatch' || mode === 'evolve') {
       this.widgets.specialBtn = makeButton({
         x: 150,
-        y: 284,
+        y: 312,
         w: 180,
-        h: 42,
-        radius: 21,
+        h: 40,
+        radius: 20,
         normalColor: 0xfacc15,
         pressColor: 0xfef08a,
         color: 0x0f172a,
-        size: 19,
+        size: 18,
         text: mode === 'hatch' ? 'HATCH!' : 'EVOLVE!',
         onClick: () => {
           buzz(this.state, 'evolve');
@@ -329,14 +396,14 @@ Page({
     } else if (mode === 'ascend') {
       this.widgets.specialBtn = makeButton({
         x: 140,
-        y: 284,
+        y: 312,
         w: 200,
-        h: 42,
-        radius: 21,
+        h: 40,
+        radius: 20,
         normalColor: 0xc084fc,
         pressColor: 0xe9d5ff,
         color: 0x0f172a,
-        size: 18,
+        size: 17,
         text: 'ASCEND AURA ★',
         onClick: () => {
           buzz(this.state, 'evolve');
@@ -346,14 +413,14 @@ Page({
     } else if (mode === 'runaway') {
       this.widgets.specialBtn = makeButton({
         x: 136,
-        y: 284,
+        y: 312,
         w: 208,
-        h: 42,
-        radius: 21,
+        h: 40,
+        radius: 20,
         normalColor: 0xef4444,
         pressColor: 0xfca5a5,
         color: 0xffffff,
-        size: 17,
+        size: 16,
         text: `CALL BACK (${CARE_RULES.runawayTreatCost}C)`,
         onClick: () => {
           const res = rescueWithTreat(this.state);
@@ -404,28 +471,20 @@ Page({
     const item = DOCK_ITEMS[this.selectedIdx];
     if (this.widgets.dockCursor && item) {
       this.widgets.dockCursor.setProperty(prop.MORE, {
-        x: item.x - 3,
-        y: item.y - 3,
-        w: item.w + 6,
-        h: item.h + 6,
+        x: item.x - 2,
+        y: item.y - 2,
+        w: item.w + 4,
+        h: item.h + 4,
       });
     }
   },
 
   triggerDock(id) {
     buzz(this.state, 'light');
-    if (id === 'clean') {
-      this.onClean();
-      return;
-    }
     const routeMap = {
       feed: 'page/feed',
       play: 'page/play',
-      shop: 'page/shop',
-      stat: 'page/status',
-      dex: 'page/dex',
-      garden: 'page/garden',
-      set: 'page/settings',
+      menu: 'page/menu',
     };
     const url = routeMap[id];
     if (url) push({ url });
@@ -441,18 +500,17 @@ Page({
   refreshVisuals(nowMs) {
     const pet = this.state.pet;
     if (!pet) return;
-    const sp = getSpecies(pet.speciesId);
 
-    const subVal = `${STAGE_LABELS[pet.stage]} · ${this.state.coins}C`;
-    if (subVal !== this.lastSub) {
-      this.lastSub = subVal;
-      this.widgets.subText.setProperty(prop.TEXT, subVal);
+    const headerVal = `${pet.name} · ${this.state.coins}C`;
+    if (headerVal !== this.lastHeader) {
+      this.lastHeader = headerVal;
+      this.widgets.headerText.setProperty(prop.TEXT, headerVal);
     }
 
-    const statusVal = this.computeBannerText(sp, nowMs);
-    if (statusVal !== this.lastStatus) {
-      this.lastStatus = statusVal;
-      this.widgets.statusText.setProperty(prop.TEXT, statusVal);
+    const alertVal = this.computeAlertText(nowMs);
+    if (alertVal !== this.lastAlert) {
+      this.lastAlert = alertVal;
+      this.widgets.alertText.setProperty(prop.TEXT, alertVal);
     }
 
     const pose = getCurrentPose(this.state, nowMs, this.getOverridePose(nowMs));
@@ -473,9 +531,8 @@ Page({
       }
     }
 
-    updateStatBar(this.widgets.hungerBar, pet.hunger / 100, statColor(pet.hunger));
-    updateStatBar(this.widgets.happyBar, pet.happiness / 100, statColor(pet.happiness));
-    updateStatBar(this.widgets.energyBar, pet.energy / 100, statColor(pet.energy));
+    this.updateLeftArc(pet.hunger);
+    this.updateRightArc(pet.happiness);
 
     this.renderPoops(pet.poops);
     this.renderActionBanner();

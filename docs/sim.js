@@ -67,6 +67,7 @@ let eggName = randomPetName();
 let dexPage = 0;
 let gardenPage = 0;
 let dockCursorIdx = 0;
+let menuCursorIdx = 0;
 let tempPose = '';
 let tempPoseUntil = 0;
 let confirmReset = false;
@@ -245,8 +246,8 @@ function addText(root, { x, y, w, h = 28, size = 18, color = '#f8fafc', text = '
   return div;
 }
 
-function addBtn(root, { x, y, w, h = 44, radius = 14, bg = '#1e293b', color = '#f8fafc', size = 17, text = '', extraClass = '', onClick }) {
-  const btn = el('button', {
+function addBtn(root, { x, y, w, h = 44, radius = 14, bg = '#1e293b', color = '#f8fafc', border = '', size = 17, text = '', extraClass = '', onClick }) {
+  const styles = {
     left: `${x}px`,
     top: `${y}px`,
     width: `${w}px`,
@@ -255,7 +256,9 @@ function addBtn(root, { x, y, w, h = 44, radius = 14, bg = '#1e293b', color = '#
     background: bg,
     color,
     fontSize: `${size}px`,
-  }, text);
+  };
+  if (border) styles.border = border;
+  const btn = el('button', styles, text);
   btn.className = extraClass ? `z-btn ${extraClass}` : 'z-btn';
   if (onClick) btn.addEventListener('click', onClick);
   root.appendChild(btn);
@@ -350,21 +353,25 @@ function setViewMode(mode) {
 
 // ======================== SCREEN RENDERERS ========================
 const DOCK_ITEMS = [
-  { id: 'feed', label: 'FEED', x: 76, y: 332, w: 80, h: 48, color: '#0ea5e9' },
-  { id: 'play', label: 'PLAY', x: 162, y: 332, w: 80, h: 48, color: '#22c55e' },
-  { id: 'clean', label: 'CLEAN', x: 248, y: 332, w: 80, h: 48, color: '#06b6d4' },
-  { id: 'shop', label: 'SHOP', x: 334, y: 332, w: 72, h: 48, color: '#f59e0b' },
-  { id: 'stat', label: 'STAT', x: 102, y: 388, w: 66, h: 44, color: '#6366f1' },
-  { id: 'dex', label: 'DEX', x: 174, y: 388, w: 62, h: 44, color: '#a855f7' },
-  { id: 'garden', label: 'GRDN', x: 242, y: 388, w: 68, h: 44, color: '#10b981' },
-  { id: 'set', label: 'SET', x: 316, y: 388, w: 62, h: 44, color: '#64748b' },
+  { id: 'feed', label: 'FEED', x: 84, y: 368, w: 98, h: 48, textColor: '#7dd3fc' },
+  { id: 'play', label: 'PLAY', x: 191, y: 368, w: 98, h: 48, textColor: '#86efac' },
+  { id: 'menu', label: 'MENU', x: 298, y: 368, w: 98, h: 48, textColor: '#f8fafc' },
+];
+
+const MENU_ITEMS = [
+  { id: 'clean', label: 'CLEAN', x: 78, y: 88, w: 156, h: 76, color: '#67e8f9' },
+  { id: 'shop', label: 'SHOP', x: 246, y: 88, w: 156, h: 76, color: '#fde047' },
+  { id: 'stat', label: 'STATUS', x: 78, y: 178, w: 156, h: 76, color: '#93c5fd' },
+  { id: 'dex', label: 'PET DEX', x: 246, y: 178, w: 156, h: 76, color: '#d8b4fe' },
+  { id: 'garden', label: 'GARDEN', x: 78, y: 268, w: 156, h: 76, color: '#6ee7b7' },
+  { id: 'set', label: 'SETTINGS', x: 246, y: 268, w: 156, h: 76, color: '#cbd5e1' },
 ];
 
 const POOP_SPOTS = [
-  { x: 84, y: 236 },
-  { x: 348, y: 236 },
-  { x: 84, y: 280 },
-  { x: 348, y: 280 },
+  { x: 86, y: 248 },
+  { x: 346, y: 248 },
+  { x: 96, y: 294 },
+  { x: 336, y: 294 },
 ];
 
 function getBannerMode(pet) {
@@ -390,6 +397,7 @@ function render() {
   if (!state.pet && screen === 'index') screen = 'egg-select';
 
   if (screen === 'index') renderHome(root);
+  else if (screen === 'menu') renderMenu(root);
   else if (screen === 'egg-select') renderEggSelect(root);
   else if (screen === 'feed') renderFeed(root);
   else if (screen === 'play') renderPlayMenu(root);
@@ -461,34 +469,152 @@ function renderShortcutWidget(root) {
   });
 }
 
-function bannerText(pet, sp, t) {
-  if (pet.isRunaway) return `AWAY: ${pet.runawayStepsWalked}/${CARE_RULES.runawayRescueSteps} STEPS`;
-  if (pet.readyToEvolve) return pet.stage === STAGE.EGG ? 'READY TO HATCH!' : 'READY TO EVOLVE!';
-  if (pet.readyToAscend) return 'BOND 100% - ASCEND!';
-  if (pet.stage === STAGE.EGG) return `TAP TO WARM ${Math.floor(pet.hatchProgress)}/${pet.hatchTarget}`;
-  if (pet.isSick) return pet.sickReason === 'tummy' ? 'TUMMY ACHE! USE MED' : 'SICK! USE MEDICINE';
-  if (isSleepTime(t, state.settings)) return 'SLEEPING... ZZZ';
-  return pet.hasAura ? `${sp.name} ★` : sp.name;
+function computeAlertText(pet, t) {
+  if (pet.isRunaway) {
+    return `AWAY ${pet.runawayStepsWalked}/${CARE_RULES.runawayRescueSteps}`;
+  }
+  if (pet.readyToEvolve || pet.readyToAscend) return '';
+  if (pet.stage === STAGE.EGG) {
+    return `WARM ${Math.floor(pet.hatchProgress)}/${pet.hatchTarget}`;
+  }
+  if (pet.isSick) return pet.sickReason === 'tummy' ? 'TUMMY ACHE · MED' : 'SICK · USE MED';
+  const pose = getCurrentPose(state, t, '');
+  if (pose === 'sleep') return 'SLEEPING · ZZZ';
+  return '';
+}
+
+function drawBezelArcs(canvas, hungerVal, happyVal) {
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 480, 480);
+  const cx = 240;
+  const cy = 240;
+  const r = 228;
+  const deg = (d) => (d * Math.PI) / 180;
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+
+  // Left Hunger track (150 -> 210 deg) & Right Mood track (-30 -> 30 deg)
+  ctx.strokeStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, deg(150), deg(210), false);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, deg(-30), deg(30), false);
+  ctx.stroke();
+
+  const hSpan = Math.round(60 * Math.max(0, Math.min(1, hungerVal / 100)));
+  if (hSpan >= 2) {
+    ctx.strokeStyle = statColor(hungerVal);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, deg(150), deg(150 + hSpan), false);
+    ctx.stroke();
+  }
+
+  const mSpan = Math.round(60 * Math.max(0, Math.min(1, happyVal / 100)));
+  if (mSpan >= 2) {
+    ctx.strokeStyle = statColor(happyVal);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, deg(30 - mSpan), deg(30), false);
+    ctx.stroke();
+  }
+}
+
+function renderMenu(root) {
+  addHeader(root, 'MENU', goBack);
+
+  menuCursorIdx %= MENU_ITEMS.length;
+  const cursorEl = el('div', {
+    border: '2px solid #38bdf8',
+    borderRadius: '20px',
+    boxShadow: '0 0 10px rgba(56, 189, 248, 0.45)',
+  });
+  cursorEl.className = 'z-cursor';
+  const moveCursor = () => {
+    const it = MENU_ITEMS[menuCursorIdx];
+    cursorEl.style.left = `${it.x - 2}px`;
+    cursorEl.style.top = `${it.y - 2}px`;
+    cursorEl.style.width = `${it.w + 4}px`;
+    cursorEl.style.height = `${it.h + 4}px`;
+  };
+  moveCursor();
+  root.appendChild(cursorEl);
+
+  const activate = (idx) => {
+    const it = MENU_ITEMS[idx];
+    if (!it) return;
+    menuCursorIdx = idx;
+    moveCursor();
+    if (it.id === 'clean') {
+      const res = cleanPet(state);
+      persist();
+      showToast(res.message);
+      return;
+    }
+    navigate(it.id);
+  };
+
+  MENU_ITEMS.forEach((it, idx) => {
+    addBtn(root, {
+      x: it.x,
+      y: it.y,
+      w: it.w,
+      h: it.h,
+      radius: 18,
+      bg: '#162032',
+      border: '1px solid #334155',
+      color: it.color,
+      size: 18,
+      text: it.label,
+      onClick: () => activate(idx),
+    });
+  });
+
+  crownHandler = (dir) => {
+    menuCursorIdx = (menuCursorIdx + dir + MENU_ITEMS.length) % MENU_ITEMS.length;
+    moveCursor();
+  };
+  crownConfirmHandler = () => activate(menuCursorIdx);
 }
 
 function renderHome(root) {
   const t = nowMs();
   const pet = state.pet;
-  const sp = getSpecies(pet.speciesId);
 
   root.appendChild(cloneCanvasEl(getBgCanvas(state.activeBg || 'meadow'), 0, 0, 480, 480));
 
-  addText(root, { x: 112, y: 26, w: 256, h: 30, size: 24, text: pet.name });
-  const subTxt = addText(root, { x: 100, y: 54, w: 280, h: 22, size: 15, color: '#facc15', text: `${STAGE_LABELS[pet.stage]} · ${state.coins}C` });
+  // Curved Left (Hunger) & Right (Mood) Bezel Progress Arcs
+  const arcCanvas = makeCanvas(480, 480, 'z-canvas');
+  arcCanvas.style.left = '0px';
+  arcCanvas.style.top = '0px';
+  arcCanvas.style.width = '480px';
+  arcCanvas.style.height = '480px';
+  arcCanvas.style.pointerEvents = 'none';
+  root.appendChild(arcCanvas);
 
-  addText(root, { x: 86, y: 82, w: 26, h: 18, size: 13, color: '#94a3b8', text: 'H' });
-  const barH = addBar(root, 114, 86, 68, 10, pet.hunger, statColor(pet.hunger));
-  addText(root, { x: 188, y: 82, w: 26, h: 18, size: 13, color: '#94a3b8', text: 'M' });
-  const barM = addBar(root, 216, 86, 68, 10, pet.happiness, statColor(pet.happiness));
-  addText(root, { x: 290, y: 82, w: 26, h: 18, size: 13, color: '#94a3b8', text: 'E' });
-  const barE = addBar(root, 318, 86, 68, 10, pet.energy, statColor(pet.energy));
+  let lastArcKey = '';
+  const syncArcs = () => {
+    const hSpan = Math.round(60 * Math.max(0, Math.min(1, pet.hunger / 100)));
+    const hCol = statColor(pet.hunger);
+    const mSpan = Math.round(60 * Math.max(0, Math.min(1, pet.happiness / 100)));
+    const mCol = statColor(pet.happiness);
+    const key = `${hSpan}:${hCol}:${mSpan}:${mCol}`;
+    if (key === lastArcKey) return;
+    lastArcKey = key;
+    drawBezelArcs(arcCanvas, pet.hunger, pet.happiness);
+  };
+  syncArcs();
 
-  const statusTxt = addText(root, { x: 96, y: 104, w: 288, h: 22, size: 15, color: '#38bdf8', text: bannerText(pet, sp, t) });
+  addText(root, { x: 44, y: 342, w: 22, h: 18, size: 12, color: '#64748b', text: 'H' });
+  addText(root, { x: 414, y: 342, w: 22, h: 18, size: 12, color: '#64748b', text: 'M' });
+
+  // Minimal 1-line top header: NAME · COINS
+  let lastHeader = `${pet.name} · ${state.coins}C`;
+  const headerTxt = addText(root, { x: 110, y: 34, w: 260, h: 30, size: 21, text: lastHeader });
+
+  // Conditional micro-alert (empty during normal healthy awake play)
+  let lastAlert = computeAlertText(pet, t);
+  const alertTxt = addText(root, { x: 100, y: 66, w: 280, h: 22, size: 14, color: '#38bdf8', text: lastAlert });
 
   const auraHolder = el('div');
   root.appendChild(auraHolder);
@@ -510,7 +636,7 @@ function renderHome(root) {
       lastAuraKey = auraKey;
       auraHolder.innerHTML = '';
       if (showAura) {
-        auraHolder.appendChild(cloneCanvasEl(getAuraCanvas(pet.line, af, 7), 128, 110, 224, 224));
+        auraHolder.appendChild(cloneCanvasEl(getAuraCanvas(pet.line, af, 7), 128, 112, 224, 224));
       }
     }
     const creatureKey = `${pet.speciesId}:${pose}`;
@@ -518,7 +644,7 @@ function renderHome(root) {
       lastCreatureKey = creatureKey;
       petHolder.innerHTML = '';
       const sprite = pose === 'runaway' ? getUiCanvas('runaway', 7) : getPetCanvas(pet.speciesId, pose, 7);
-      const pCanvas = cloneCanvasEl(sprite, 156, 134, 168, 168, 'z-canvas z-clickable');
+      const pCanvas = cloneCanvasEl(sprite, 156, 136, 168, 168, 'z-canvas z-clickable');
       pCanvas.addEventListener('click', () => {
         const now = nowMs();
         const res = pet.stage === STAGE.EGG ? warmEgg(state, now) : petCreature(state, now);
@@ -552,14 +678,14 @@ function renderHome(root) {
     }
   }
 
-  // Evolve / Ascend / Runaway action banner
+  // Evolve / Ascend / Runaway action pill between pet and dock
   if (pet.readyToEvolve) {
     addBtn(root, {
-      x: 148,
-      y: 282,
-      w: 184,
-      h: 42,
-      radius: 21,
+      x: 150,
+      y: 312,
+      w: 180,
+      h: 40,
+      radius: 20,
       bg: '#facc15',
       color: '#0f172a',
       size: 18,
@@ -569,11 +695,11 @@ function renderHome(root) {
     });
   } else if (pet.readyToAscend) {
     addBtn(root, {
-      x: 136,
-      y: 282,
-      w: 208,
-      h: 42,
-      radius: 21,
+      x: 140,
+      y: 312,
+      w: 200,
+      h: 40,
+      radius: 20,
       bg: '#c084fc',
       color: '#0f172a',
       size: 17,
@@ -583,11 +709,11 @@ function renderHome(root) {
     });
   } else if (pet.isRunaway) {
     addBtn(root, {
-      x: 132,
-      y: 282,
-      w: 216,
-      h: 42,
-      radius: 21,
+      x: 136,
+      y: 312,
+      w: 208,
+      h: 40,
+      radius: 20,
       bg: '#ef4444',
       color: '#ffffff',
       size: 16,
@@ -601,14 +727,19 @@ function renderHome(root) {
     });
   }
 
-  const cursorEl = el('div');
+  dockCursorIdx %= DOCK_ITEMS.length;
+  const cursorEl = el('div', {
+    border: '2px solid #38bdf8',
+    borderRadius: '26px',
+    boxShadow: '0 0 10px rgba(56, 189, 248, 0.45)',
+  });
   cursorEl.className = 'z-cursor';
   const moveCursor = () => {
     const it = DOCK_ITEMS[dockCursorIdx];
-    cursorEl.style.left = `${it.x - 3}px`;
-    cursorEl.style.top = `${it.y - 3}px`;
-    cursorEl.style.width = `${it.w + 6}px`;
-    cursorEl.style.height = `${it.h + 6}px`;
+    cursorEl.style.left = `${it.x - 2}px`;
+    cursorEl.style.top = `${it.y - 2}px`;
+    cursorEl.style.width = `${it.w + 4}px`;
+    cursorEl.style.height = `${it.h + 4}px`;
   };
   moveCursor();
   root.appendChild(cursorEl);
@@ -618,16 +749,7 @@ function renderHome(root) {
     if (!it) return;
     dockCursorIdx = idx;
     moveCursor();
-    if (it.id === 'clean') {
-      const res = cleanPet(state);
-      persist();
-      tempPose = 'happy';
-      tempPoseUntil = nowMs() + 1600;
-      showToast(res.message);
-      render();
-    } else {
-      navigate(it.id);
-    }
+    navigate(it.id);
   };
 
   DOCK_ITEMS.forEach((it, idx) => {
@@ -636,10 +758,11 @@ function renderHome(root) {
       y: it.y,
       w: it.w,
       h: it.h,
-      radius: 12,
-      bg: it.color,
-      color: '#0b101e',
-      size: idx < 4 ? 16 : 14,
+      radius: 24,
+      bg: '#162032',
+      border: '1px solid #334155',
+      color: it.textColor,
+      size: 16,
       text: it.label,
       onClick: () => activateDock(idx),
     });
@@ -660,14 +783,17 @@ function renderHome(root) {
       render();
       return;
     }
-    subTxt.textContent = `${STAGE_LABELS[pet.stage]} · ${state.coins}C`;
-    statusTxt.textContent = bannerText(pet, sp, ts);
-    barH.style.width = `${Math.round(68 * Math.max(0, Math.min(1, pet.hunger / 100)))}px`;
-    barH.style.background = statColor(pet.hunger);
-    barM.style.width = `${Math.round(68 * Math.max(0, Math.min(1, pet.happiness / 100)))}px`;
-    barM.style.background = statColor(pet.happiness);
-    barE.style.width = `${Math.round(68 * Math.max(0, Math.min(1, pet.energy / 100)))}px`;
-    barE.style.background = statColor(pet.energy);
+    const headerVal = `${pet.name} · ${state.coins}C`;
+    if (headerVal !== lastHeader) {
+      lastHeader = headerVal;
+      headerTxt.textContent = headerVal;
+    }
+    const alertVal = computeAlertText(pet, ts);
+    if (alertVal !== lastAlert) {
+      lastAlert = alertVal;
+      alertTxt.textContent = alertVal;
+    }
+    syncArcs();
     drawCreature(ts);
   }, 650);
 }
