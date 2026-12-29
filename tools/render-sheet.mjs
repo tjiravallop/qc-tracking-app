@@ -3,7 +3,6 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import {
-  BASE_SPRITES,
   POSES,
   getAuraFrame,
   getSpriteFrame,
@@ -12,7 +11,7 @@ import {
 import { BG_ORDER } from '../shared/constants.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const OUT_FILE = '/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/2267ab4c-0700-4a36-8c42-369e4469e69a/scratch/sprite_sheet.png';
+const OUT_FILE = process.argv[2] || path.resolve(__dirname, '..', 'dist', 'sprite_sheet.png');
 
 const CRC_TABLE = new Uint32Array(256);
 for (let i = 0; i < 256; i += 1) {

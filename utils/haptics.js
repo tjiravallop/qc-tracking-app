@@ -26,8 +26,12 @@ export function buzz(state, kind) {
     let mode = VIBRATOR_SCENE_SHORT_LIGHT;
     if (kind === 'medium') mode = VIBRATOR_SCENE_SHORT_MIDDLE;
     else if (kind === 'notify' || kind === 'evolve') mode = VIBRATOR_SCENE_NOTIFICATION;
-    v.setMode(mode);
-    v.start();
+    try {
+      v.stop();
+    } catch (stopErr) {
+      // ignore
+    }
+    v.start({ mode });
   } catch (e) {
     // ignore simulator/hardware haptic error
   }

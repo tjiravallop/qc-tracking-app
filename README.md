@@ -30,8 +30,8 @@
 
 | สายไข่ | Baby | Child | Active Teen | Calm Teen | Fitness Adult | Gentle Adult | Secret Adult *(เงื่อนไขลับ)* | Aura Ascension |
 |---|---|---|---|---|---|---|---|---|
-| **Monster** *(RPG Fantasy)* | `Slimelet` | `Impkin` | `Sparkimp` | `Jellybo` | **`Pyroknight`** | **`Slimeking`** | **`Phantomim`** *(Candy + ชนะมินิเกม ≥ 3)* | Runic Crown |
-| **Pet** *(Companion)* | `Kittipaw` | `Pawlet` | `Dashpup` | `Fluffkit` | **`Boltshiba`** | **`Cloudcat`** | **`Moonfox`** *(Bond ≥ 70 + Good Sleep)* | Seraph Halo |
+| **Monster** *(RPG Fantasy)* | `Slimelet` | `Impkin` | `Sparkimp` | `Jellybo` | **`Pyroknight`** | **`Slimeking`** | **`Phantomim`** *(Candy ≥ 2 + ชนะมินิเกม ≥ 3)* | Runic Crown |
+| **Pet** *(Companion)* | `Kittipaw` | `Pawlet` | `Dashpup` | `Fluffkit` | **`Boltshiba`** | **`Cloudcat`** | **`Moonfox`** *(Bond ≥ 85 + Good Sleep ≥ 2 + Care Mistakes ≤ 1)* | Seraph Halo |
 | **Dino** *(Dino & Dragon)* | `Piprex` | `Chompy` | `Raptoro` | `Leafy` | **`MechaRex`** | **`FloraSaur`** | **`AstroDrake`** *(5,000 ก้าว + 300 kcal + ฝึก ≥ 2)* | Nebula Halo |
 
 ---
@@ -43,7 +43,7 @@
 - Folder: `/docs`
 
 ฟีเจอร์ในหน้า Simulator:
-- จอกลม 480×480 พร้อมกรอบ **Amazfit Balance 2** + เม็ดมะยมหมุนได้ (Scroll Wheel หรือปุ่ม `▲/▼`) + ปุ่ม `BACK`
+- จอกลม 480×480 พร้อมกรอบ **Amazfit Balance 2** + เม็ดมะยมหมุนได้ (Scroll Wheel หรือปุ่ม `▲/▼`, คลิกปุ่ม `CROWN` หรือกด `Enter` เพื่อเลือกเมนู) + ปุ่ม `BACK`
 - สลับมุมมองระหว่าง **Watch App** และ **Shortcut Card Preview**
 - แผงจำลองเวลา (`+1h / +6h / +24h / Night / Morning`) และเซนเซอร์ (`Steps / kcal / Sleep`) + Log การแจ้งเตือน + แกลเลอรี่รวม 24 ร่าง
 

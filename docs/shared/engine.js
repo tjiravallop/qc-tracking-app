@@ -26,12 +26,40 @@ function clamp(v, min, max) {
   return v;
 }
 
-export function formatDateKey(nowMs) {
+let tzOffsetOverrideMin = null;
+
+export function setTimezoneOffsetMinutes(offsetMin) {
+  if (typeof offsetMin === 'number' && Number.isFinite(offsetMin) && Math.abs(offsetMin) <= 840) {
+    tzOffsetOverrideMin = Math.round(offsetMin);
+  } else {
+    tzOffsetOverrideMin = null;
+  }
+}
+
+function getLocalDateParts(nowMs) {
+  if (tzOffsetOverrideMin !== null) {
+    const d = new Date(nowMs + tzOffsetOverrideMin * 60000);
+    return {
+      year: d.getUTCFullYear(),
+      month: d.getUTCMonth() + 1,
+      date: d.getUTCDate(),
+      hours: d.getUTCHours(),
+    };
+  }
   const d = new Date(nowMs);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return {
+    year: d.getFullYear(),
+    month: d.getMonth() + 1,
+    date: d.getDate(),
+    hours: d.getHours(),
+  };
+}
+
+export function formatDateKey(nowMs) {
+  const p = getLocalDateParts(nowMs);
+  const m = String(p.month).padStart(2, '0');
+  const day = String(p.date).padStart(2, '0');
+  return `${p.year}-${m}-${day}`;
 }
 
 export function sanitizeName(name) {
@@ -201,7 +229,7 @@ export function isSleepTime(nowMs, settings) {
   const start = ((Math.floor(s.sleepStartHour) % 24) + 24) % 24;
   const end = ((Math.floor(s.sleepEndHour) % 24) + 24) % 24;
   if (start === end) return false;
-  const hour = new Date(nowMs).getHours();
+  const hour = getLocalDateParts(nowMs).hours;
   if (start > end) {
     return hour >= start || hour < end;
   }
@@ -249,18 +277,26 @@ export function simulateToNow(state, nowMs) {
   if (!state) return state;
   const t = typeof nowMs === 'number' ? nowMs : Date.now();
   const prevMs = typeof state.lastUpdatedMs === 'number' ? state.lastUpdatedMs : t;
-  state.lastUpdatedMs = t;
   const pet = state.pet;
-  if (!pet) return state;
-
-  let elapsedSec = Math.floor((t - prevMs) / 1000);
-  if (elapsedSec <= 0) {
+  if (!pet) {
+    state.lastUpdatedMs = t;
+    return state;
+  }
+  if (t < prevMs) {
+    state.lastUpdatedMs = t;
     refreshEvolutionFlags(pet);
     return state;
   }
-  if (elapsedSec > CARE_RULES.maxSimElapsedSec) {
-    elapsedSec = CARE_RULES.maxSimElapsedSec;
+
+  const rawElapsedSec = Math.floor((t - prevMs) / 1000);
+  if (rawElapsedSec <= 0) {
+    // Preserve sub-second remainder in state.lastUpdatedMs so <1000ms tick loops still advance time
+    refreshEvolutionFlags(pet);
+    return state;
   }
+  const capped = rawElapsedSec > CARE_RULES.maxSimElapsedSec;
+  const elapsedSec = capped ? CARE_RULES.maxSimElapsedSec : rawElapsedSec;
+  state.lastUpdatedMs = capped ? t : prevMs + elapsedSec * 1000;
 
   let cursorMs = prevMs;
   let remaining = elapsedSec;

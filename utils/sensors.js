@@ -1,10 +1,28 @@
 import { Calorie, Sleep, Step, Time } from '@zos/sensor';
+import { setTimezoneOffsetMinutes } from '../shared/engine';
 
 export function readNowMs() {
   try {
     const time = new Time();
     const ms = time.getTime();
-    if (typeof ms === 'number' && ms > 0) return ms;
+    if (typeof ms === 'number' && ms > 0) {
+      try {
+        const yr = time.getFullYear();
+        const mo = time.getMonth();
+        const dy = time.getDate();
+        const hr = time.getHours();
+        const mn = time.getMinutes();
+        const sc = time.getSeconds();
+        if (yr >= 2020 && mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) {
+          const localWallUtcMs = Date.UTC(yr, mo - 1, dy, hr, mn, sc);
+          const offsetMin = Math.round((localWallUtcMs - ms) / 900000) * 15;
+          setTimezoneOffsetMinutes(offsetMin);
+        }
+      } catch (tzErr) {
+        // keep default Date timezone if partial Time API
+      }
+      return ms;
+    }
   } catch (e) {
     // fallback
   }

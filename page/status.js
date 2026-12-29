@@ -2,7 +2,7 @@ import { createKeyboard, createWidget, deleteKeyboard, inputType, prop, widget }
 import { back } from '@zos/router';
 import { showToast } from '@zos/interaction';
 import { loadState, saveState } from '../utils/storage';
-import { readHealthSensors, readNowMs } from '../utils/sensors';
+import { readHealthSensors } from '../utils/sensors';
 import { buzz } from '../utils/haptics';
 import {
   COLORS,
@@ -11,6 +11,7 @@ import {
   makeText,
   pageHeader,
   statColor,
+  updateStatBar,
 } from '../utils/ui-helpers';
 import {
   getEvolutionTendency,
@@ -70,7 +71,7 @@ Page({
       text: 'RENAME',
       onClick: () => this.openRename(),
     });
-    makeText({
+    this.stageText = makeText({
       x: 158,
       y: 96,
       w: 246,
@@ -79,7 +80,7 @@ Page({
       color: COLORS.muted,
       text: `${sp.name} · ${STAGE_LABELS[this.pet.stage]} ${growthPct}%`,
     });
-    makeText({
+    this.pathText = makeText({
       x: 158,
       y: 118,
       w: 246,
@@ -89,21 +90,16 @@ Page({
       text: `PATH: ${tend.label}`,
     });
 
-    const stats = [
-      { label: 'HUNGER', val: this.pet.hunger, color: statColor(this.pet.hunger) },
-      { label: 'HAPPY', val: this.pet.happiness, color: statColor(this.pet.happiness) },
-      { label: 'ENERGY', val: this.pet.energy, color: statColor(this.pet.energy) },
-      { label: 'HYGIENE', val: this.pet.hygiene, color: statColor(this.pet.hygiene) },
-      { label: 'HEALTH', val: this.pet.health, color: statColor(this.pet.health) },
-      { label: 'BOND', val: this.pet.bond, color: COLORS.pink },
-    ];
+    this.statBars = [];
+    this.statValTexts = [];
+    const stats = this.getStatEntries();
 
     for (let i = 0; i < stats.length; i += 1) {
       const s = stats[i];
       const y = 152 + i * 26;
       makeText({ x: 76, y: y - 2, w: 94, h: 20, size: 14, color: COLORS.muted, text: s.label });
-      makeStatBar(176, y + 2, 180, 12, s.val / 100, s.color);
-      makeText({ x: 362, y: y - 2, w: 46, h: 20, size: 14, color: COLORS.text, text: `${Math.round(s.val)}` });
+      this.statBars.push(makeStatBar(176, y + 2, 180, 12, s.val / 100, s.color));
+      this.statValTexts.push(makeText({ x: 362, y: y - 2, w: 46, h: 20, size: 14, color: COLORS.text, text: `${Math.round(s.val)}` }));
     }
 
     const hs = this.state.healthSync;
@@ -131,19 +127,48 @@ Page({
       text: 'SYNC HEALTH NOW',
       onClick: () => {
         const s = readHealthSensors();
+        simulateToNow(this.state, s.nowMs);
         const out = syncHealthData(this.state, s, s.nowMs);
         saveState(this.state);
         buzz(this.state, 'light');
-        const msg = out.coinsEarned > 0
-          ? `SYNCED +${out.coinsEarned}C`
-          : `SYNCED ${s.steps} STEPS`;
+        const parts = [];
+        if (out.rescued) parts.push(`${this.pet.name} RETURNED!`);
+        if (out.sleepBonusType) parts.push(`${out.sleepBonusType} SLEEP!`);
+        if (out.coinsEarned > 0) parts.push(`+${out.coinsEarned}C`);
+        const msg = parts.length > 0 ? parts.join(' ') : `SYNCED ${s.steps} STEPS`;
         showToast({ content: msg });
-        this.metaText.setProperty(
-          prop.TEXT,
-          `STEPS ${this.state.healthSync.todaySteps} · KCAL ${this.state.healthSync.todayCalories}\nMISTAKES ${this.pet.careMistakes} · WINS ${this.pet.minigamesWon}`
-        );
+        this.refreshStatus();
       },
     });
+  },
+
+  getStatEntries() {
+    return [
+      { label: 'HUNGER', val: this.pet.hunger, color: statColor(this.pet.hunger) },
+      { label: 'HAPPY', val: this.pet.happiness, color: statColor(this.pet.happiness) },
+      { label: 'ENERGY', val: this.pet.energy, color: statColor(this.pet.energy) },
+      { label: 'HYGIENE', val: this.pet.hygiene, color: statColor(this.pet.hygiene) },
+      { label: 'HEALTH', val: this.pet.health, color: statColor(this.pet.health) },
+      { label: 'BOND', val: this.pet.bond, color: COLORS.pink },
+    ];
+  },
+
+  refreshStatus() {
+    if (!this.pet) return;
+    const sp = getSpecies(this.pet.speciesId);
+    const tend = getEvolutionTendency(this.pet);
+    const growthPct = Math.round(getGrowthProgress(this.pet) * 100);
+    this.stageText.setProperty(prop.TEXT, `${sp.name} · ${STAGE_LABELS[this.pet.stage]} ${growthPct}%`);
+    this.pathText.setProperty(prop.MORE, { text: `PATH: ${tend.label}`, color: tend.color });
+    const stats = this.getStatEntries();
+    for (let i = 0; i < stats.length; i += 1) {
+      updateStatBar(this.statBars[i], stats[i].val / 100, stats[i].color);
+      this.statValTexts[i].setProperty(prop.TEXT, `${Math.round(stats[i].val)}`);
+    }
+    this.metaText.setProperty(
+      prop.TEXT,
+      `STEPS ${this.state.healthSync.todaySteps} · KCAL ${this.state.healthSync.todayCalories}\nMISTAKES ${this.pet.careMistakes} · WINS ${this.pet.minigamesWon}`
+    );
   },
 
   openRename() {

@@ -19,11 +19,13 @@ import {
   createPet,
   evaluateBackgroundAlert,
   feedPet,
+  formatDateKey,
   getDexBonuses,
   isSleepTime,
   petCreature,
   rescueWithTreat,
   retirePetToGarden,
+  setTimezoneOffsetMinutes,
   simulateToNow,
   swapGardenPet,
   syncHealthData,
@@ -402,4 +404,37 @@ test('shop, garden retirement/swap, minigames, and background alert quiet hours 
   assert.equal(alert.kind, 'hungry');
   st.alertState.lastSentMs = NOON + 40000;
   assert.equal(evaluateBackgroundAlert(st, NOON + 60000), null);
+});
+
+test('sub-second 650ms tick loop preserves remainder and handles backwards clock safely', () => {
+  const start = NOON;
+  const st = createInitialState(start);
+  st.pet = createPet('monster', 'TICK', start, st);
+
+  for (let i = 1; i <= 20; i += 1) {
+    simulateToNow(st, start + i * 650);
+  }
+  // 20 * 650ms = 13,000ms -> 13s elapsed -> 13 * (1/3) = 4.333...
+  assert.ok(st.pet.hatchProgress >= 4, `expected >= 4, got ${st.pet.hatchProgress}`);
+  assert.ok(st.pet.hatchProgress <= 4.5, `expected <= 4.5, got ${st.pet.hatchProgress}`);
+
+  const beforeBack = st.pet.hatchProgress;
+  simulateToNow(st, start - 5000);
+  assert.equal(st.pet.hatchProgress, beforeBack);
+  assert.equal(st.lastUpdatedMs, start - 5000);
+});
+
+test('timezone offset override governs sleep hours and local date rollover accurately', () => {
+  const settings = { sleepStartHour: 22, sleepEndHour: 7 };
+  try {
+    // UTC+7 (Bangkok): 16:00 UTC is 23:00 local (sleeping)
+    setTimezoneOffsetMinutes(420);
+    const utc16 = Date.UTC(2026, 5, 10, 16, 0, 0);
+    const utc17 = Date.UTC(2026, 5, 10, 17, 0, 0);
+    assert.equal(isSleepTime(utc16, settings), true);
+    assert.equal(formatDateKey(utc16), '2026-06-10');
+    assert.equal(formatDateKey(utc17), '2026-06-11');
+  } finally {
+    setTimezoneOffsetMinutes(null);
+  }
 });
