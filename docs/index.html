@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PixelPal — Amazfit Balance 2 Simulator</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%230a0e1a' stroke='%2338bdf8' stroke-width='1.5'/><circle cx='8' cy='9' r='4' fill='%2338bdf8'/><rect x='6' y='8' width='1.2' height='1.2' fill='%230f172a'/><rect x='9' y='8' width='1.2' height='1.2' fill='%230f172a'/></svg>" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>PixelPal</h1>
+          <p>Amazfit Balance 2 · 480×480 AMOLED Zepp OS Simulator</p>
+        </div>
+      </div>
+      <div class="view-switch">
+        <button id="btnViewApp" class="pill active">Watch App</button>
+        <button id="btnViewWidget" class="pill">Shortcut Card</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Watch Hardware Frame -->
+      <section class="watch-stage">
+        <div class="watch-strap top"></div>
+        <div class="watch-case">
+          <div class="watch-lugs"></div>
+          <div class="watch-bezel" id="watchBezel" title="Scroll mouse wheel to rotate Digital Crown">
+            <div class="screen-clip" id="screenClip">
+              <div id="watchScreen" class="watch-screen"></div>
+              <div id="watchToast" class="watch-toast"></div>
+            </div>
+          </div>
+          <!-- Hardware Digital Crown & Back Button -->
+          <div class="hw-controls">
+            <button id="btnCrownUp" class="hw-crown-btn" title="Crown Up">▲</button>
+            <div class="hw-crown-knob" title="Digital Crown (Scroll on watch)">CROWN</div>
+            <button id="btnCrownDown" class="hw-crown-btn" title="Crown Down">▼</button>
+            <button id="btnHwBack" class="hw-back-btn" title="Back Button">BACK</button>
+          </div>
+        </div>
+        <div class="watch-strap bottom"></div>
+        <div class="watch-hint">Scroll over watch or use Crown ▲/▼ · Tap pet/egg to interact</div>
+      </section>
+
+      <!-- Simulator Control Deck -->
+      <aside class="sim-deck">
+        <div class="deck-card">
+          <div class="deck-head">
+            <h2>Virtual Watch Clock</h2>
+            <span id="simClockMode" class="badge">AWAKE</span>
+          </div>
+          <div id="simClock" class="clock-readout">--:--</div>
+          <div class="btn-grid">
+            <button class="deck-btn" data-time="1">+1h</button>
+            <button class="deck-btn" data-time="6">+6h</button>
+            <button class="deck-btn" data-time="24">+24h</button>
+            <button class="deck-btn" data-set-hour="23">Night 23:00</button>
+            <button class="deck-btn" data-set-hour="8">Morning 08:00</button>
+          </div>
+        </div>
+
+        <div class="deck-card">
+          <div class="deck-head">
+            <h2>Health Sensors</h2>
+            <span id="simSensorReadout" class="muted-small">0 steps · 0 kcal</span>
+          </div>
+          <div class="btn-grid">
+            <button class="deck-btn accent-green" data-steps="300">+300 Steps</button>
+            <button class="deck-btn accent-green" data-steps="500">+500 Steps</button>
+            <button class="deck-btn accent-green" data-steps="2000">+2,000 Steps</button>
+            <button class="deck-btn accent-orange" data-cal="100">+100 kcal</button>
+            <button class="deck-btn accent-blue" data-sleep="good">Good Sleep (8h)</button>
+            <button class="deck-btn accent-blue" data-sleep="short">Short Sleep (5h)</button>
+          </div>
+        </div>
+
+        <div class="deck-card">
+          <div class="deck-head">
+            <h2>Quick Test Controls</h2>
+            <span id="simSaveInfo" class="muted-small">localStorage</span>
+          </div>
+          <div class="btn-grid">
+            <button class="deck-btn accent-yellow" id="btnAddCoins">+200 Coins</button>
+            <button class="deck-btn accent-purple" id="btnMaxBond">Bond 100%</button>
+            <button class="deck-btn accent-red" id="btnMakeSick">Trigger Sickness</button>
+            <button class="deck-btn accent-danger" id="btnResetSim">Reset Save</button>
+          </div>
+        </div>
+
+        <div class="deck-card">
+          <div class="deck-head">
+            <h2>Watch Notifications Log</h2>
+            <button class="mini-clear" id="btnClearLog">Clear</button>
+          </div>
+          <div id="notifLog" class="notif-log">
+            <div class="notif-empty">No alerts yet. Try +6h or trigger hunger/evolution.</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Collapsible 24-Creature Pixel Gallery -->
+    <section class="gallery-wrap">
+      <button id="btnToggleGallery" class="gallery-toggle">
+        <span>24-Creature Pixel Art Gallery (3 Eggs + 21 Forms + 3 Auras)</span>
+        <span id="galleryArrow">▼</span>
+      </button>
+      <div id="galleryBody" class="gallery-body hidden"></div>
+    </section>
+  </div>
+
+  <script type="module" src="./sim.js"></script>
+</body>
+</html>

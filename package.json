@@ -1,0 +1,21 @@
+{
+  "name": "pixelpal",
+  "version": "1.0.0",
+  "description": "Pixel Art Virtual Pet Mini Program for Amazfit Balance 2 (Zepp OS) with 480x480 Web Simulator",
+  "scripts": {
+    "gen-assets": "node tools/generate-assets.mjs",
+    "render-sheet": "node tools/render-sheet.mjs",
+    "test": "node --test tests/engine.test.mjs",
+    "build": "zeus build",
+    "preview": "zeus preview --target \"Amazfit Balance 2\""
+  },
+  "keywords": [
+    "zepp-os",
+    "amazfit",
+    "balance-2",
+    "tamagotchi",
+    "virtual-pet",
+    "pixel-art"
+  ],
+  "license": "MIT"
+}

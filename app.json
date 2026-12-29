@@ -1,0 +1,95 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 1094821,
+    "appName": "PixelPal",
+    "appType": "app",
+    "version": {
+      "code": 1,
+      "name": "1.0.0"
+    },
+    "icon": "icon.png",
+    "vender": "tjiravallop",
+    "description": "Pixel Art Virtual Pet for Amazfit Balance 2"
+  },
+  "permissions": [
+    "data:user.hd.step",
+    "data:user.hd.calorie",
+    "data:user.hd.sleep",
+    "device:os.alarm",
+    "device:os.notification"
+  ],
+  "runtime": {
+    "apiVersion": {
+      "compatible": "3.0.0",
+      "target": "4.2.0",
+      "minVersion": "3.0.0"
+    }
+  },
+  "targets": {
+    "balance2": {
+      "module": {
+        "page": {
+          "pages": [
+            "page/index",
+            "page/egg-select",
+            "page/feed",
+            "page/play",
+            "page/shop",
+            "page/status",
+            "page/dex",
+            "page/garden",
+            "page/evolve",
+            "page/settings"
+          ]
+        },
+        "app-widget": {
+          "widgets": [
+            {
+              "path": "app-widget/index",
+              "icon": "icon.png",
+              "preview": "widget_preview.png",
+              "name": "PixelPal",
+              "runtime": {
+                "type": "js"
+              }
+            }
+          ]
+        },
+        "app-service": {
+          "services": [
+            "app-service/care-check"
+          ]
+        }
+      },
+      "platforms": [
+        {
+          "name": "balance2",
+          "deviceSource": 9568512
+        },
+        {
+          "name": "balance2-w",
+          "deviceSource": 9568513
+        },
+        {
+          "name": "balance2-cn",
+          "deviceSource": 9568515
+        }
+      ],
+      "designWidth": 480
+    }
+  },
+  "i18n": {
+    "en-US": {
+      "appName": "PixelPal",
+      "app-widget": {
+        "widgets": [
+          {
+            "name": "PixelPal"
+          }
+        ]
+      }
+    }
+  },
+  "defaultLanguage": "en-US"
+}
