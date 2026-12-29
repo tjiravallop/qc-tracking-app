@@ -1,18 +1,21 @@
 import { createWidget, deleteWidget, event, prop, widget } from '@zos/ui';
 import { push, replace } from '@zos/router';
 import { showToast } from '@zos/interaction';
-import { loadState, saveState } from '../utils/storage';
+import { reloadState, saveState } from '../utils/storage';
 import { readHealthSensors, readNowMs } from '../utils/sensors';
 import { buzz } from '../utils/haptics';
 import {
   COLORS,
+  bindConfirmKey,
   bindCrown,
   makeButton,
   makeStatBar,
   makeText,
   parseParams,
   statColor,
+  unbindConfirmKey,
   unbindCrown,
+  updateStatBar,
 } from '../utils/ui-helpers';
 import {
   cleanPet,
@@ -54,19 +57,40 @@ Page({
     this.timer = null;
     this.widgets = {};
     this.poopWidgets = [];
+    this.lastSub = '';
+    this.lastStatus = '';
+    this.lastPetSrc = '';
+    this.lastAuraKey = '';
+    this.renderedPoops = -1;
+    this.renderedBannerMode = null;
   },
 
   build() {
     const sample = readHealthSensors();
-    this.state = loadState(sample.nowMs);
+    this.state = reloadState(sample.nowMs);
     simulateToNow(this.state, sample.nowMs);
     const sync = syncHealthData(this.state, sample, sample.nowMs);
     saveState(this.state);
+
+    let bootSync = null;
+    try {
+      const app = getApp();
+      if (app && app.globalData && app.globalData.lastSyncSummary) {
+        bootSync = app.globalData.lastSyncSummary;
+        app.globalData.lastSyncSummary = null;
+      }
+    } catch (e) {
+      // ignore if getApp unavailable
+    }
 
     if (!this.state.pet) {
       replace({ url: 'page/egg-select' });
       return;
     }
+
+    const totalCoins = ((bootSync && bootSync.coinsEarned) || 0) + ((sync && sync.coinsEarned) || 0);
+    const rescued = Boolean((bootSync && bootSync.rescued) || (sync && sync.rescued));
+    const sleepBonusType = (bootSync && bootSync.sleepBonusType) || (sync && sync.sleepBonusType) || '';
 
     if (this.params && this.params.action === 'quickfeed') {
       const res = feedPet(this.state, 'basic', sample.nowMs);
@@ -77,16 +101,17 @@ Page({
         showToast({ content: res.message });
       }
       this.params = {};
-    } else if (sync && (sync.coinsEarned > 0 || sync.rescued || sync.sleepBonusType)) {
+    } else if (totalCoins > 0 || rescued || sleepBonusType) {
       const parts = [];
-      if (sync.rescued) parts.push(`${this.state.pet.name} RETURNED!`);
-      if (sync.sleepBonusType) parts.push(`${sync.sleepBonusType} SLEEP!`);
-      if (sync.coinsEarned > 0) parts.push(`+${sync.coinsEarned}C`);
+      if (rescued) parts.push(`${this.state.pet.name} RETURNED!`);
+      if (sleepBonusType) parts.push(`${sleepBonusType} SLEEP!`);
+      if (totalCoins > 0) parts.push(`+${totalCoins}C`);
       showToast({ content: parts.join(' ') });
     }
 
     this.drawScene(sample.nowMs);
     bindCrown((dir) => this.moveSelection(dir));
+    bindConfirmKey(() => this.triggerDock(DOCK_ITEMS[this.selectedIdx].id));
 
     this.timer = setInterval(() => {
       this.tick();
@@ -117,6 +142,7 @@ Page({
       color: COLORS.text,
       text: pet.name,
     });
+    const subVal = `${STAGE_LABELS[pet.stage]} · ${st.coins}C`;
     this.widgets.subText = makeText({
       x: 100,
       y: 56,
@@ -124,8 +150,9 @@ Page({
       h: 24,
       size: 16,
       color: COLORS.yellow,
-      text: `${STAGE_LABELS[pet.stage]} · ${st.coins}C`,
+      text: subVal,
     });
+    this.lastSub = subVal;
 
     // Compact Hunger / Happy / Energy bars
     makeText({ x: 86, y: 84, w: 30, h: 18, size: 14, color: COLORS.muted, text: 'H' });
@@ -136,6 +163,7 @@ Page({
     this.widgets.energyBar = makeStatBar(320, 88, 66, 10, pet.energy / 100, statColor(pet.energy));
 
     // Status pill (Egg progress / Sick / Runaway / Sleeping / Evolve)
+    const statusVal = this.computeBannerText(sp, nowMs);
     this.widgets.statusText = makeText({
       x: 100,
       y: 106,
@@ -143,28 +171,34 @@ Page({
       h: 24,
       size: 16,
       color: COLORS.blue,
-      text: this.computeBannerText(sp, nowMs),
+      text: statusVal,
     });
+    this.lastStatus = statusVal;
 
     // Aura overlay behind creature (when ascended)
+    const showAura = Boolean(pet.hasAura && !pet.isRunaway);
+    const auraFrame = Math.floor(nowMs / 650) % 2;
     this.widgets.auraImg = createWidget(widget.IMG, {
       x: 128,
       y: 112,
       w: 224,
       h: 224,
-      src: `auras/aura_${pet.line}_0.png`,
-      alpha: pet.hasAura && !pet.isRunaway ? 255 : 0,
+      src: `auras/aura_${pet.line}_${auraFrame}.png`,
     });
+    this.widgets.auraImg.setProperty(prop.VISIBLE, showAura);
+    this.lastAuraKey = `${showAura}:${pet.line}:${auraFrame}`;
 
     // Center pet sprite (168x168)
     const pose = getCurrentPose(st, nowMs, this.getOverridePose(nowMs));
+    const petSrc = this.spriteSrc(pet, pose);
     this.widgets.petImg = createWidget(widget.IMG, {
       x: 156,
       y: 136,
       w: 168,
       h: 168,
-      src: this.spriteSrc(pet, pose),
+      src: petSrc,
     });
+    this.lastPetSrc = petSrc;
     this.widgets.petImg.addEventListener(event.CLICK_DOWN, () => this.onTapPet());
 
     // Poop sprites
@@ -235,13 +269,15 @@ Page({
   },
 
   renderPoops(count) {
+    const target = this.state.pet.isRunaway ? 0 : Math.min(4, Math.max(0, count || 0));
+    if (target === this.renderedPoops) return;
+    this.renderedPoops = target;
+
     for (let i = 0; i < this.poopWidgets.length; i += 1) {
       deleteWidget(this.poopWidgets[i]);
     }
     this.poopWidgets = [];
-    if (this.state.pet.isRunaway) return;
-    const n = Math.min(4, Math.max(0, count || 0));
-    for (let i = 0; i < n; i += 1) {
+    for (let i = 0; i < target; i += 1) {
       const spot = POOP_SPOTS[i];
       const pw = createWidget(widget.IMG, {
         x: spot.x,
@@ -256,12 +292,24 @@ Page({
   },
 
   renderActionBanner() {
+    const pet = this.state.pet;
+    const mode = pet.readyToEvolve
+      ? pet.stage === STAGE.EGG
+        ? 'hatch'
+        : 'evolve'
+      : pet.readyToAscend
+        ? 'ascend'
+        : pet.isRunaway
+          ? 'runaway'
+          : 'none';
+    if (mode === this.renderedBannerMode) return;
+    this.renderedBannerMode = mode;
+
     if (this.widgets.specialBtn) {
       deleteWidget(this.widgets.specialBtn);
       this.widgets.specialBtn = null;
     }
-    const pet = this.state.pet;
-    if (pet.readyToEvolve) {
+    if (mode === 'hatch' || mode === 'evolve') {
       this.widgets.specialBtn = makeButton({
         x: 150,
         y: 284,
@@ -272,13 +320,13 @@ Page({
         pressColor: 0xfef08a,
         color: 0x0f172a,
         size: 19,
-        text: pet.stage === STAGE.EGG ? 'HATCH!' : 'EVOLVE!',
+        text: mode === 'hatch' ? 'HATCH!' : 'EVOLVE!',
         onClick: () => {
           buzz(this.state, 'evolve');
           push({ url: 'page/evolve', params: 'mode=evolve' });
         },
       });
-    } else if (pet.readyToAscend) {
+    } else if (mode === 'ascend') {
       this.widgets.specialBtn = makeButton({
         x: 140,
         y: 284,
@@ -295,7 +343,7 @@ Page({
           push({ url: 'page/evolve', params: 'mode=ascend' });
         },
       });
-    } else if (pet.isRunaway) {
+    } else if (mode === 'runaway') {
       this.widgets.specialBtn = makeButton({
         x: 136,
         y: 284,
@@ -395,30 +443,42 @@ Page({
     if (!pet) return;
     const sp = getSpecies(pet.speciesId);
 
-    this.widgets.subText.setProperty(prop.TEXT, `${STAGE_LABELS[pet.stage]} · ${this.state.coins}C`);
-    this.widgets.statusText.setProperty(prop.TEXT, this.computeBannerText(sp, nowMs));
+    const subVal = `${STAGE_LABELS[pet.stage]} · ${this.state.coins}C`;
+    if (subVal !== this.lastSub) {
+      this.lastSub = subVal;
+      this.widgets.subText.setProperty(prop.TEXT, subVal);
+    }
+
+    const statusVal = this.computeBannerText(sp, nowMs);
+    if (statusVal !== this.lastStatus) {
+      this.lastStatus = statusVal;
+      this.widgets.statusText.setProperty(prop.TEXT, statusVal);
+    }
 
     const pose = getCurrentPose(this.state, nowMs, this.getOverridePose(nowMs));
-    this.widgets.petImg.setProperty(prop.SRC, this.spriteSrc(pet, pose));
+    const petSrc = this.spriteSrc(pet, pose);
+    if (petSrc !== this.lastPetSrc) {
+      this.lastPetSrc = petSrc;
+      this.widgets.petImg.setProperty(prop.SRC, petSrc);
+    }
 
+    const showAura = Boolean(pet.hasAura && !pet.isRunaway);
     const auraFrame = Math.floor(nowMs / 650) % 2;
-    this.widgets.auraImg.setProperty(prop.MORE, {
-      src: `auras/aura_${pet.line}_${auraFrame}.png`,
-      alpha: pet.hasAura && !pet.isRunaway ? 255 : 0,
-    });
+    const auraKey = `${showAura}:${pet.line}:${auraFrame}`;
+    if (auraKey !== this.lastAuraKey) {
+      this.lastAuraKey = auraKey;
+      this.widgets.auraImg.setProperty(prop.VISIBLE, showAura);
+      if (showAura) {
+        this.widgets.auraImg.setProperty(prop.SRC, `auras/aura_${pet.line}_${auraFrame}.png`);
+      }
+    }
 
-    this.updateBar(this.widgets.hungerBar, pet.hunger, 116, 88);
-    this.updateBar(this.widgets.happyBar, pet.happiness, 218, 88);
-    this.updateBar(this.widgets.energyBar, pet.energy, 320, 88);
+    updateStatBar(this.widgets.hungerBar, pet.hunger / 100, statColor(pet.hunger));
+    updateStatBar(this.widgets.happyBar, pet.happiness / 100, statColor(pet.happiness));
+    updateStatBar(this.widgets.energyBar, pet.energy / 100, statColor(pet.energy));
 
     this.renderPoops(pet.poops);
     this.renderActionBanner();
-  },
-
-  updateBar(bar, val, x, y) {
-    if (!bar || !bar.fill) return;
-    const fw = Math.max(0, Math.round(66 * Math.max(0, Math.min(1, val / 100))));
-    bar.fill.setProperty(prop.MORE, { x, y, w: fw, h: 10, color: statColor(val) });
   },
 
   onDestroy() {
@@ -427,6 +487,7 @@ Page({
       this.timer = null;
     }
     unbindCrown();
+    unbindConfirmKey();
     if (this.state) saveState(this.state);
   },
 });

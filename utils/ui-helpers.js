@@ -1,5 +1,15 @@
-import { align, createWidget, text_style, widget } from '@zos/ui';
-import { KEY_HOME, offDigitalCrown, onDigitalCrown } from '@zos/interaction';
+import { align, createWidget, prop, text_style, widget } from '@zos/ui';
+import {
+  KEY_DOWN,
+  KEY_EVENT_CLICK,
+  KEY_HOME,
+  KEY_SELECT,
+  KEY_SHORTCUT,
+  offDigitalCrown,
+  offKey,
+  onDigitalCrown,
+  onKey,
+} from '@zos/interaction';
 
 export const SCREEN = 480;
 export const CX = 240;
@@ -53,25 +63,48 @@ export function makeButton(opts) {
 }
 
 export function makeStatBar(x, y, w, h, pct, fillColor, bgColor) {
+  const maxRadius = Math.floor(h / 2);
   const track = createWidget(widget.FILL_RECT, {
     x,
     y,
     w,
     h,
-    radius: Math.floor(h / 2),
+    radius: maxRadius,
     color: bgColor !== undefined ? bgColor : 0x1e293b,
   });
   const ratio = Math.max(0, Math.min(1, pct));
-  const fw = Math.max(0, Math.round(w * ratio));
+  const fw = Math.round(w * ratio);
   const fill = createWidget(widget.FILL_RECT, {
     x,
     y,
-    w: fw,
+    w: fw > 0 ? fw : 1,
     h,
-    radius: Math.floor(h / 2),
+    radius: fw > 0 ? Math.min(maxRadius, Math.floor(fw / 2)) : 0,
     color: fillColor,
   });
-  return { track, fill };
+  if (fw <= 0) {
+    fill.setProperty(prop.VISIBLE, false);
+  }
+  return { track, fill, x, y, w, h, maxRadius };
+}
+
+export function updateStatBar(bar, pct, fillColor) {
+  if (!bar || !bar.fill) return;
+  const ratio = Math.max(0, Math.min(1, pct));
+  const fw = Math.round(bar.w * ratio);
+  if (fw <= 0) {
+    bar.fill.setProperty(prop.VISIBLE, false);
+    return;
+  }
+  bar.fill.setProperty(prop.VISIBLE, true);
+  bar.fill.setProperty(prop.MORE, {
+    x: bar.x,
+    y: bar.y,
+    w: fw,
+    h: bar.h,
+    radius: Math.min(bar.maxRadius, Math.floor(fw / 2)),
+    color: fillColor,
+  });
 }
 
 export function statColor(val) {
@@ -123,6 +156,33 @@ export function bindCrown(onStep) {
 export function unbindCrown() {
   try {
     offDigitalCrown();
+  } catch (e) {
+    // ignore
+  }
+}
+
+export function bindConfirmKey(onConfirm) {
+  try {
+    onKey({
+      callback: (key, keyEvent) => {
+        if (
+          keyEvent === KEY_EVENT_CLICK &&
+          (key === KEY_SELECT || key === KEY_SHORTCUT || key === KEY_DOWN)
+        ) {
+          onConfirm();
+          return true;
+        }
+        return false;
+      },
+    });
+  } catch (e) {
+    // ignore
+  }
+}
+
+export function unbindConfirmKey() {
+  try {
+    offKey();
   } catch (e) {
     // ignore
   }

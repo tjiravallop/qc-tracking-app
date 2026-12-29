@@ -189,8 +189,13 @@ test('all 9 adult evolution outcomes resolve accurately including unique secret 
     p.gentle = 50;
     assert.equal(resolveEvolutionTarget(p), 'slimeking');
 
+    // Missing candiesEaten blocks phantomim even with secret/wins
     p.secret = 24;
     p.minigamesWon = 3;
+    p.candiesEaten = 1;
+    assert.equal(resolveEvolutionTarget(p), 'slimeking');
+
+    p.candiesEaten = 2;
     assert.equal(resolveEvolutionTarget(p), 'phantomim');
   }
 
@@ -205,10 +210,19 @@ test('all 9 adult evolution outcomes resolve accurately including unique secret 
     p.gentle = 40;
     assert.equal(resolveEvolutionTarget(p), 'cloudcat');
 
+    // Moderate bond / 1 good sleep still gives cloudcat (not accidental moonfox)
     p.bond = 75;
     p.goodSleeps = 1;
-    p.gentle = 20;
+    assert.equal(resolveEvolutionTarget(p), 'cloudcat');
+
+    // Moonfox requires bond >= 85, goodSleeps >= 2, careMistakes <= 1
+    p.bond = 88;
+    p.goodSleeps = 2;
+    p.careMistakes = 0;
     assert.equal(resolveEvolutionTarget(p), 'moonfox');
+
+    p.careMistakes = 2;
+    assert.equal(resolveEvolutionTarget(p), 'cloudcat');
   }
 
   // Dino: Fitness / Gentle / Secret
@@ -227,6 +241,97 @@ test('all 9 adult evolution outcomes resolve accurately including unique secret 
     p.trainSessions = 2;
     assert.equal(resolveEvolutionTarget(p), 'astrodrake');
   }
+});
+
+test('careMistakes penalize Gentle score and Teen branch adds ±15 pivot bias', () => {
+  const st = createInitialState(NOON);
+  const p = createPet('monster', 'B', NOON, st);
+  // Child -> Teen: gentle 20 - (2 * 5) = 10 <= fitness 12 -> sparkimp
+  p.stage = STAGE.CHILD;
+  p.fitness = 12;
+  p.gentle = 20;
+  p.careMistakes = 0;
+  assert.equal(resolveEvolutionTarget(p), 'jellybo');
+  p.careMistakes = 2;
+  assert.equal(resolveEvolutionTarget(p), 'sparkimp');
+
+  // Active Teen (sparkimp) stays Fitness Adult unless effGentle >= fitness + 15
+  p.stage = STAGE.TEEN;
+  p.speciesId = 'sparkimp';
+  p.careMistakes = 0;
+  p.fitness = 20;
+  p.gentle = 34;
+  assert.equal(resolveEvolutionTarget(p), 'pyroknight');
+  p.gentle = 35;
+  assert.equal(resolveEvolutionTarget(p), 'slimeking');
+
+  // Calm Teen (jellybo) stays Gentle Adult unless fitness >= effGentle + 15
+  p.speciesId = 'jellybo';
+  p.gentle = 20;
+  p.fitness = 34;
+  assert.equal(resolveEvolutionTarget(p), 'slimeking');
+  p.fitness = 35;
+  assert.equal(resolveEvolutionTarget(p), 'pyroknight');
+});
+
+test('feedPet tracks candiesEaten for Phantomim and refuses medicine when already healthy', () => {
+  const st = makeHatched('monster', NOON);
+  st.inventory.medicine = 2;
+  st.inventory.candy = 3;
+  st.pet.isSick = false;
+  st.pet.health = 100;
+
+  const medRes = feedPet(st, 'medicine', NOON + 1000);
+  assert.equal(medRes.ok, false);
+  assert.equal(medRes.message, 'ALREADY HEALTHY!');
+  assert.equal(st.inventory.medicine, 2);
+
+  feedPet(st, 'candy', NOON + 2000);
+  feedPet(st, 'candy', NOON + 3000);
+  assert.equal(st.pet.candiesEaten, 2);
+});
+
+test('runaway rescue restores energy >= 60 and applies -10 bond penalty', () => {
+  const st = makeHatched('pet', NOON);
+  st.pet.isRunaway = true;
+  st.pet.energy = 10;
+  st.pet.bond = 50;
+  st.coins = CARE_RULES.runawayTreatCost;
+
+  const tr = rescueWithTreat(st);
+  assert.equal(tr.ok, true);
+  assert.equal(st.pet.energy, 60);
+  assert.equal(st.pet.bond, 40);
+
+  // Step rescue restores energy >= 60, applies -10 penalty, then awards +2 for the 500-step chunk
+  st.pet.isRunaway = true;
+  st.pet.energy = 5;
+  st.pet.bond = 50;
+  const s = syncHealthData(st, { steps: 500, calories: 0 }, NOON + 10000);
+  assert.equal(s.rescued, true);
+  assert.equal(st.pet.energy, 60);
+  assert.equal(st.pet.bond, 42);
+
+  // Treat rescue clamps bond at 0 when starting bond < 10
+  st.pet.isRunaway = true;
+  st.pet.bond = 4;
+  st.coins = CARE_RULES.runawayTreatCost;
+  assert.equal(rescueWithTreat(st).ok, true);
+  assert.equal(st.pet.bond, 0);
+});
+
+test('swapGardenPet refuses to overwrite a non-adult active pet', () => {
+  const st = makeHatched('pet', NOON);
+  st.pet.stage = STAGE.ADULT;
+  st.pet.speciesId = 'cloudcat';
+  assert.equal(retirePetToGarden(st).ok, true);
+
+  st.pet = createPet('dino', 'KID', NOON + 1000, st);
+  const blocked = swapGardenPet(st, 0, NOON + 2000);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.message, 'ADULT ONLY TO SWAP');
+  assert.equal(st.pet.name, 'KID');
+  assert.equal(st.garden.length, 1);
 });
 
 test('growth boost accelerates well-cared pet up to 25% and unlocks Aura Ascension at 100% bond', () => {

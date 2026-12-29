@@ -377,22 +377,28 @@ export function getEggLine(line) {
   return EGG_LINES[0];
 }
 
+export function getEffectiveGentle(pet) {
+  if (!pet) return 0;
+  return Math.max(0, (pet.gentle || 0) - (pet.careMistakes || 0) * 5);
+}
+
 export function resolveEvolutionTarget(pet) {
   if (!pet) return null;
   const forms = LINE_FORMS[pet.line] || LINE_FORMS.monster;
+  const effGentle = getEffectiveGentle(pet);
   if (pet.stage === STAGE.EGG) return forms.baby;
   if (pet.stage === STAGE.BABY) return forms.child;
   if (pet.stage === STAGE.CHILD) {
-    return pet.fitness >= pet.gentle ? forms.activeTeen : forms.calmTeen;
+    return pet.fitness >= effGentle ? forms.activeTeen : forms.calmTeen;
   }
   if (pet.stage === STAGE.TEEN) {
     // Check lineage-specific Secret Adult rules first
     if (pet.line === 'monster') {
-      if (pet.secret >= 24 && pet.minigamesWon >= 3) {
+      if ((pet.candiesEaten || 0) >= 2 && pet.minigamesWon >= 3 && pet.secret >= 24) {
         return forms.secretAdult;
       }
     } else if (pet.line === 'pet') {
-      if (pet.bond >= 70 && pet.goodSleeps >= 1 && (pet.secret >= 12 || pet.gentle >= 20)) {
+      if (pet.bond >= 85 && pet.goodSleeps >= 2 && (pet.careMistakes || 0) <= 1) {
         return forms.secretAdult;
       }
     } else if (pet.line === 'dino') {
@@ -400,7 +406,14 @@ export function resolveEvolutionTarget(pet) {
         return forms.secretAdult;
       }
     }
-    return pet.fitness >= pet.gentle ? forms.fitnessAdult : forms.gentleAdult;
+    // Standard branches respect Active vs Calm Teen lineage with ±15 pivot bias
+    if (pet.speciesId === forms.activeTeen) {
+      return effGentle >= pet.fitness + 15 ? forms.gentleAdult : forms.fitnessAdult;
+    }
+    if (pet.speciesId === forms.calmTeen) {
+      return pet.fitness >= effGentle + 15 ? forms.fitnessAdult : forms.gentleAdult;
+    }
+    return pet.fitness >= effGentle ? forms.fitnessAdult : forms.gentleAdult;
   }
   return null;
 }

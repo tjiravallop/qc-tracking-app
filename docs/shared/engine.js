@@ -18,7 +18,7 @@ import {
   STAGE,
   STAGE_DURATION_SEC,
 } from './constants.js';
-import { LINE_FORMS, getSpecies, resolveEvolutionTarget } from './species.js';
+import { LINE_FORMS, getEffectiveGentle, getSpecies, resolveEvolutionTarget } from './species.js';
 
 function clamp(v, min, max) {
   if (v < min) return min;
@@ -112,6 +112,7 @@ export function migrateState(raw, nowMs) {
   if (!out.dex || typeof out.dex !== 'object') out.dex = {};
   if (out.pet && typeof out.pet === 'object') {
     if (!Array.isArray(out.pet.candyTimesSec)) out.pet.candyTimesSec = [];
+    if (typeof out.pet.candiesEaten !== 'number') out.pet.candiesEaten = 0;
   }
   return out;
 }
@@ -182,6 +183,7 @@ export function createPet(line, customName, nowMs, state) {
     gentle: 0,
     secret: 0,
     candyTimesSec: [],
+    candiesEaten: 0,
     minigamesWon: 0,
     goodSleeps: 0,
     stepsSinceBorn: 0,
@@ -564,7 +566,9 @@ function bringPetBack(pet) {
   pet.sickUntreatedSec = 0;
   pet.hunger = Math.max(pet.hunger, 45);
   pet.happiness = Math.max(pet.happiness, 55);
+  pet.energy = Math.max(pet.energy, 60);
   pet.health = Math.max(pet.health, 60);
+  pet.bond = clamp(pet.bond - 10, 0, 100);
   pet.isSick = false;
   pet.sickReason = '';
 }
@@ -616,6 +620,10 @@ export function feedPet(state, foodId, nowMs) {
   const food = FOODS[foodId];
   if (!food) return { ok: false, message: 'UNKNOWN ITEM' };
 
+  if (food.cure && !pet.isSick && pet.health >= 95) {
+    return { ok: false, message: 'ALREADY HEALTHY!' };
+  }
+
   if (!food.free) {
     const qty = state.inventory[foodId] || 0;
     if (qty <= 0) return { ok: false, message: `NO ${food.shortName}!`, needShop: true };
@@ -647,6 +655,7 @@ export function feedPet(state, foodId, nowMs) {
 
   let gotTummyAche = false;
   if (food.isCandy) {
+    pet.candiesEaten = (pet.candiesEaten || 0) + 1;
     const nowSec = Math.floor(t / 1000);
     const cutoffSec = nowSec - CARE_RULES.candyWindowSec;
     const recent = (pet.candyTimesSec || []).filter((ts) => ts >= cutoffSec);
@@ -847,18 +856,32 @@ export function getEvolutionTendency(pet) {
       color: 0xfbbf24,
     };
   }
+  const effGentle = getEffectiveGentle(pet);
+  const forms = LINE_FORMS[pet.line] || LINE_FORMS.monster;
   // Hint secret tendency when close or leading
-  const monsterClose = pet.line === 'monster' && pet.secret >= 18;
-  const petClose = pet.line === 'pet' && pet.bond >= 55 && pet.goodSleeps >= 1;
+  const monsterClose = pet.line === 'monster' && (pet.candiesEaten || 0) >= 1 && pet.secret >= 18;
+  const petClose = pet.line === 'pet' && pet.bond >= 70 && pet.goodSleeps >= 1 && (pet.careMistakes || 0) <= 1;
   const dinoClose =
     pet.line === 'dino' && pet.stepsSinceBorn >= 2500 && pet.caloriesSinceBorn >= 150;
   if (
     pet.stage === STAGE.TEEN &&
-    (monsterClose || petClose || dinoClose || pet.secret > Math.max(pet.fitness, pet.gentle))
+    (monsterClose || petClose || dinoClose || pet.secret > Math.max(pet.fitness, effGentle))
   ) {
     return { key: 'SECRET', label: 'MYSTIC ?', color: 0xc084fc };
   }
-  if (pet.fitness >= pet.gentle) {
+  if (pet.stage === STAGE.TEEN) {
+    if (pet.speciesId === forms.activeTeen) {
+      return effGentle >= pet.fitness + 15
+        ? { key: 'GENTLE', label: 'GENTLE', color: 0x38bdf8 }
+        : { key: 'FITNESS', label: 'FITNESS', color: 0xf97316 };
+    }
+    if (pet.speciesId === forms.calmTeen) {
+      return pet.fitness >= effGentle + 15
+        ? { key: 'FITNESS', label: 'FITNESS', color: 0xf97316 }
+        : { key: 'GENTLE', label: 'GENTLE', color: 0x38bdf8 };
+    }
+  }
+  if (pet.fitness >= effGentle) {
     return { key: 'FITNESS', label: 'FITNESS', color: 0xf97316 };
   }
   return { key: 'GENTLE', label: 'GENTLE', color: 0x38bdf8 };
@@ -929,6 +952,9 @@ export function swapGardenPet(state, gardenIndex, nowMs) {
   const t = typeof nowMs === 'number' ? nowMs : Date.now();
   if (gardenIndex < 0 || gardenIndex >= state.garden.length) {
     return { ok: false, message: 'NOT FOUND' };
+  }
+  if (state.pet && state.pet.stage !== STAGE.ADULT) {
+    return { ok: false, message: 'ADULT ONLY TO SWAP' };
   }
   const chosen = state.garden.splice(gardenIndex, 1)[0];
   if (state.pet && state.pet.stage === STAGE.ADULT) {

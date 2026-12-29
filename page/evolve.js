@@ -1,5 +1,5 @@
 import { createWidget, deleteWidget, prop, widget } from '@zos/ui';
-import { replace } from '@zos/router';
+import { back } from '@zos/router';
 import { loadState, saveState } from '../utils/storage';
 import { readNowMs } from '../utils/sensors';
 import { buzz } from '../utils/haptics';
@@ -20,7 +20,7 @@ Page({
     const pet = this.state.pet;
 
     if (!pet) {
-      replace({ url: 'page/index' });
+      back();
       return;
     }
 
@@ -40,8 +40,8 @@ Page({
       w: 224,
       h: 224,
       src: `auras/aura_${pet.line}_0.png`,
-      alpha: 0,
     });
+    this.auraImg.setProperty(prop.VISIBLE, false);
 
     this.spriteImg = createWidget(widget.IMG, {
       x: 156,
@@ -74,9 +74,11 @@ Page({
     buzz(this.state, 'evolve');
     this.timer = setInterval(() => {
       step += 1;
-      this.sparkleImg.setProperty(prop.SRC, `ui/sparkle_${step % 2}.png`);
+      if (this.sparkleImg) {
+        this.sparkleImg.setProperty(prop.SRC, `ui/sparkle_${step % 2}.png`);
+      }
       if (step < 8) {
-        this.spriteImg.setProperty(prop.ALPHA, step % 2 === 0 ? 255 : 90);
+        this.spriteImg.setAlpha(step % 2 === 0 ? 255 : 90);
       } else if (!this.done) {
         this.done = true;
         clearInterval(this.timer);
@@ -94,24 +96,23 @@ Page({
     saveState(this.state);
     buzz(this.state, 'evolve');
 
-    deleteWidget(this.sparkleImg);
+    if (this.sparkleImg) {
+      deleteWidget(this.sparkleImg);
+      this.sparkleImg = null;
+    }
 
     if (!res.ok) {
-      replace({ url: 'page/index' });
+      back();
       return;
     }
 
     const sp = this.mode === 'ascend' ? res.species : res.nextSpecies;
-    this.spriteImg.setProperty(prop.MORE, {
-      src: `pets/${sp.id}_happy.png`,
-      alpha: 255,
-    });
+    this.spriteImg.setProperty(prop.SRC, `pets/${sp.id}_happy.png`);
+    this.spriteImg.setAlpha(255);
 
     if (this.mode === 'ascend' || this.state.pet.hasAura) {
-      this.auraImg.setProperty(prop.MORE, {
-        src: `auras/aura_${this.state.pet.line}_0.png`,
-        alpha: 255,
-      });
+      this.auraImg.setProperty(prop.SRC, `auras/aura_${this.state.pet.line}_0.png`);
+      this.auraImg.setProperty(prop.VISIBLE, true);
     }
 
     this.titleText.setProperty(prop.TEXT, this.mode === 'ascend' ? 'AURA UNLOCKED!' : sp.name);
@@ -133,7 +134,7 @@ Page({
       color: 0x0b101e,
       size: 22,
       text: 'AWESOME!',
-      onClick: () => replace({ url: 'page/index' }),
+      onClick: () => back(),
     });
   },
 

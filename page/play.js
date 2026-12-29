@@ -20,6 +20,7 @@ Page({
     this.mode = 'menu';
     this.ui = [];
     this.timer = null;
+    this.timeout = null;
   },
 
   build() {
@@ -31,6 +32,10 @@ Page({
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    if (this.timeout) {
+      clearTimeout(this.timeout);
+      this.timeout = null;
     }
     unbindCrown();
     for (let i = 0; i < this.ui.length; i += 1) {
@@ -145,7 +150,6 @@ Page({
     let ticks = 0;
     const maxTicks = 200; // 20s @ 100ms
     const drops = [];
-    const dropWidgets = [];
 
     const hud = this.track(makeText({
       x: 90,
@@ -171,7 +175,7 @@ Page({
     };
 
     // Touch zones left/right
-    const leftBtn = this.track(makeButton({
+    this.track(makeButton({
       x: 78,
       y: 368,
       w: 136,
@@ -184,7 +188,7 @@ Page({
       text: '< LEFT',
       onClick: () => movePlayer(-1),
     }));
-    const rightBtn = this.track(makeButton({
+    this.track(makeButton({
       x: 266,
       y: 368,
       w: 136,
@@ -197,8 +201,6 @@ Page({
       text: 'RIGHT >',
       onClick: () => movePlayer(1),
     }));
-    leftBtn.getProperty(prop.X);
-    rightBtn.getProperty(prop.X);
 
     bindCrown((dir) => movePlayer(dir));
 
@@ -218,7 +220,6 @@ Page({
         });
         this.track(w);
         drops.push({ lane, y: 78, kind, w });
-        dropWidgets.push(w);
       }
 
       for (let i = drops.length - 1; i >= 0; i -= 1) {
@@ -234,11 +235,15 @@ Page({
             buzz(this.state, 'light');
           }
           deleteWidget(d.w);
+          const uiIdx = this.ui.indexOf(d.w);
+          if (uiIdx !== -1) this.ui.splice(uiIdx, 1);
           drops.splice(i, 1);
           continue;
         }
         if (d.y > 350) {
           deleteWidget(d.w);
+          const uiIdx = this.ui.indexOf(d.w);
+          if (uiIdx !== -1) this.ui.splice(uiIdx, 1);
           drops.splice(i, 1);
         }
       }
@@ -278,6 +283,7 @@ Page({
       y: 100,
       w: 144,
       h: 144,
+      auto_scale: true,
       src: `pets/${this.state.pet.speciesId}_idle0.png`,
     }));
     const petPickImg = this.track(createWidget(widget.IMG, {
@@ -286,8 +292,8 @@ Page({
       w: 48,
       h: 48,
       src: 'ui/rps_rock.png',
-      alpha: 0,
     }));
+    petPickImg.setProperty(prop.VISIBLE, false);
     const roundText = this.track(makeText({
       x: 80,
       y: 288,
@@ -299,8 +305,10 @@ Page({
     }));
 
     const playRound = (pick) => {
+      if (wins >= 2 || losses >= 2) return;
       const cpu = opts[Math.floor(Math.random() * 3)];
-      petPickImg.setProperty(prop.MORE, { src: `ui/rps_${cpu}.png`, alpha: 255 });
+      petPickImg.setProperty(prop.SRC, `ui/rps_${cpu}.png`);
+      petPickImg.setProperty(prop.VISIBLE, true);
       if (pick === cpu) {
         roundText.setProperty(prop.TEXT, `TIE! (${cpu.toUpperCase()})`);
         buzz(this.state, 'light');
@@ -321,7 +329,8 @@ Page({
       }
       scoreText.setProperty(prop.TEXT, `YOU ${wins} - ${losses} PET`);
       if (wins >= 2 || losses >= 2) {
-        setTimeout(() => {
+        this.timeout = setTimeout(() => {
+          this.timeout = null;
           this.finishGame('rps', { won: wins > losses, score: wins * 2 });
         }, 700);
       }
@@ -390,6 +399,7 @@ Page({
       y: 94,
       w: 144,
       h: 144,
+      auto_scale: true,
       src: `pets/${this.state.pet.speciesId}_train.png`,
     }));
 

@@ -1,5 +1,5 @@
 import { createWidget, deleteWidget, prop, widget } from '@zos/ui';
-import { back, push, replace } from '@zos/router';
+import { back, push } from '@zos/router';
 import { showToast } from '@zos/interaction';
 import { loadState, saveState } from '../utils/storage';
 import { readNowMs } from '../utils/sensors';
@@ -47,7 +47,7 @@ Page({
           showToast({ content: res.message });
           if (res.ok) {
             buzz(this.state, 'medium');
-            replace({ url: 'page/egg-select' });
+            back();
           }
         },
       });
@@ -153,6 +153,7 @@ Page({
       return;
     }
 
+    const canSwap = !this.state.pet || this.state.pet.stage === STAGE.ADULT;
     const start = this.pageIdx * PER_PAGE;
     for (let i = 0; i < PER_PAGE; i += 1) {
       const idx = start + i;
@@ -217,9 +218,9 @@ Page({
         w: 112,
         h: 34,
         radius: 12,
-        normalColor: 0xa855f7,
+        normalColor: canSwap ? 0xa855f7 : COLORS.cardHi,
         pressColor: 0xd8b4fe,
-        color: 0x0b101e,
+        color: canSwap ? 0x0b101e : COLORS.muted,
         size: 15,
         text: 'SWAP',
         onClick: () => {
@@ -228,7 +229,7 @@ Page({
           showToast({ content: res.message });
           if (res.ok) {
             buzz(this.state, 'medium');
-            replace({ url: 'page/index' });
+            back();
           }
         },
       }));

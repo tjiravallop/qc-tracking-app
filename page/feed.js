@@ -1,4 +1,4 @@
-import { createWidget, prop, widget } from '@zos/ui';
+import { createWidget, deleteWidget, prop, widget } from '@zos/ui';
 import { back, push } from '@zos/router';
 import { showToast } from '@zos/interaction';
 import { loadState, saveState } from '../utils/storage';
@@ -17,6 +17,8 @@ Page({
   build() {
     this.state = loadState(readNowMs());
     this.itemButtons = {};
+    this.rightActionBtn = null;
+    this.wasRunaway = null;
 
     pageHeader('FEED & CARE', () => back());
 
@@ -41,9 +43,9 @@ Page({
 
       createWidget(widget.IMG, {
         x: 78,
-        y: y + 2,
-        w: 44,
-        h: 44,
+        y,
+        w: 48,
+        h: 48,
         src: `ui/${food.icon}.png`,
       });
 
@@ -63,10 +65,10 @@ Page({
       this.itemButtons[id] = btn;
     }
 
-    const extraY = startY + FOOD_ORDER.length * (rowH + gap);
+    this.extraY = startY + FOOD_ORDER.length * (rowH + gap);
     makeButton({
       x: 100,
-      y: extraY,
+      y: this.extraY,
       w: 136,
       h: 42,
       radius: 14,
@@ -84,8 +86,25 @@ Page({
       },
     });
 
-    if (this.state.pet && this.state.pet.isRunaway) {
-      makeButton({
+    this.renderActionRight(this.extraY);
+  },
+
+  renderActionRight(extraY) {
+    const isRunaway = Boolean(this.state.pet && this.state.pet.isRunaway);
+    if (isRunaway === this.wasRunaway && this.rightActionBtn) return;
+    this.wasRunaway = isRunaway;
+
+    if (this.rightActionBtn) {
+      try {
+        deleteWidget(this.rightActionBtn);
+      } catch (e) {
+        // ignore
+      }
+      this.rightActionBtn = null;
+    }
+
+    if (isRunaway) {
+      this.rightActionBtn = makeButton({
         x: 244,
         y: extraY,
         w: 136,
@@ -105,7 +124,7 @@ Page({
         },
       });
     } else {
-      makeButton({
+      this.rightActionBtn = makeButton({
         x: 244,
         y: extraY,
         w: 136,
@@ -151,5 +170,6 @@ Page({
         this.itemButtons[id].setProperty(prop.TEXT, this.getFoodLabel(id));
       }
     }
+    this.renderActionRight(this.extraY);
   },
 });

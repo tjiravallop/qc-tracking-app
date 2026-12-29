@@ -11,7 +11,6 @@ import {
   STAGE_LABELS,
 } from './shared/constants.js';
 import {
-  ALL_SPECIES_IDS,
   DEX_LIST,
   EGG_LINES,
   getSpecies,
@@ -25,6 +24,7 @@ import {
   createPet,
   evaluateBackgroundAlert,
   feedPet,
+  formatDateKey,
   getCurrentPose,
   getDexBonuses,
   getEvolutionTendency,
@@ -72,11 +72,12 @@ let tempPoseUntil = 0;
 let confirmReset = false;
 let evolveMode = 'evolve';
 let gameTimer = null;
+let gameTimeout = null;
 let homeTimer = null;
 let toastTimer = null;
 let crownHandler = null;
+let crownConfirmHandler = null;
 let activeMinigame = null; // null | 'catch' | 'rps' | 'train' | 'result'
-let lastNotifCheckMs = 0;
 const notifications = [];
 
 function nowMs() {
@@ -295,11 +296,16 @@ function clearTimers() {
     clearInterval(gameTimer);
     gameTimer = null;
   }
+  if (gameTimeout) {
+    clearTimeout(gameTimeout);
+    gameTimeout = null;
+  }
   if (homeTimer) {
     clearInterval(homeTimer);
     homeTimer = null;
   }
   crownHandler = null;
+  crownConfirmHandler = null;
 }
 
 function navigate(next, opts = {}) {
@@ -361,7 +367,16 @@ const POOP_SPOTS = [
   { x: 348, y: 280 },
 ];
 
+function getBannerMode(pet) {
+  if (!pet) return 'none';
+  if (pet.readyToEvolve) return pet.stage === STAGE.EGG ? 'hatch' : 'evolve';
+  if (pet.readyToAscend) return 'ascend';
+  if (pet.isRunaway) return 'runaway';
+  return 'none';
+}
+
 function render() {
+  clearTimers();
   const root = document.getElementById('watchScreen');
   root.innerHTML = '';
   updateDeckReadout();
@@ -480,29 +495,43 @@ function renderHome(root) {
   const petHolder = el('div');
   root.appendChild(petHolder);
 
+  let lastCreatureKey = '';
+  let lastAuraKey = '';
+  const initialPoops = pet.isRunaway ? 0 : Math.min(4, pet.poops || 0);
+  const initialBannerMode = getBannerMode(pet);
+
   const drawCreature = (ts) => {
     const pose = getCurrentPose(state, ts, tempPose && ts < tempPoseUntil ? tempPose : '');
     if (ts >= tempPoseUntil) tempPose = '';
-    auraHolder.innerHTML = '';
-    if (pet.hasAura && !pet.isRunaway) {
-      const af = Math.floor(ts / 650) % 2;
-      auraHolder.appendChild(cloneCanvasEl(getAuraCanvas(pet.line, af, 7), 128, 110, 224, 224));
-    }
-    petHolder.innerHTML = '';
-    const sprite = pose === 'runaway' ? getUiCanvas('runaway', 7) : getPetCanvas(pet.speciesId, pose, 7);
-    const pCanvas = cloneCanvasEl(sprite, 156, 134, 168, 168, 'z-canvas z-clickable');
-    pCanvas.addEventListener('click', () => {
-      const now = nowMs();
-      const res = pet.stage === STAGE.EGG ? warmEgg(state, now) : petCreature(state, now);
-      persist();
-      if (res.ok) {
-        tempPose = res.pose || 'happy';
-        tempPoseUntil = now + 1800;
+    const showAura = Boolean(pet.hasAura && !pet.isRunaway);
+    const af = Math.floor(ts / 650) % 2;
+    const auraKey = `${showAura}:${pet.line}:${af}`;
+    if (auraKey !== lastAuraKey) {
+      lastAuraKey = auraKey;
+      auraHolder.innerHTML = '';
+      if (showAura) {
+        auraHolder.appendChild(cloneCanvasEl(getAuraCanvas(pet.line, af, 7), 128, 110, 224, 224));
       }
-      showToast(res.message);
-      render();
-    });
-    petHolder.appendChild(pCanvas);
+    }
+    const creatureKey = `${pet.speciesId}:${pose}`;
+    if (creatureKey !== lastCreatureKey) {
+      lastCreatureKey = creatureKey;
+      petHolder.innerHTML = '';
+      const sprite = pose === 'runaway' ? getUiCanvas('runaway', 7) : getPetCanvas(pet.speciesId, pose, 7);
+      const pCanvas = cloneCanvasEl(sprite, 156, 134, 168, 168, 'z-canvas z-clickable');
+      pCanvas.addEventListener('click', () => {
+        const now = nowMs();
+        const res = pet.stage === STAGE.EGG ? warmEgg(state, now) : petCreature(state, now);
+        persist();
+        if (res.ok) {
+          tempPose = res.pose || 'happy';
+          tempPoseUntil = now + 1800;
+        }
+        showToast(res.message);
+        render();
+      });
+      petHolder.appendChild(pCanvas);
+    }
   };
   drawCreature(t);
 
@@ -584,6 +613,23 @@ function renderHome(root) {
   moveCursor();
   root.appendChild(cursorEl);
 
+  const activateDock = (idx) => {
+    const it = DOCK_ITEMS[idx];
+    if (!it) return;
+    dockCursorIdx = idx;
+    moveCursor();
+    if (it.id === 'clean') {
+      const res = cleanPet(state);
+      persist();
+      tempPose = 'happy';
+      tempPoseUntil = nowMs() + 1600;
+      showToast(res.message);
+      render();
+    } else {
+      navigate(it.id);
+    }
+  };
+
   DOCK_ITEMS.forEach((it, idx) => {
     addBtn(root, {
       x: it.x,
@@ -595,20 +641,7 @@ function renderHome(root) {
       color: '#0b101e',
       size: idx < 4 ? 16 : 14,
       text: it.label,
-      onClick: () => {
-        dockCursorIdx = idx;
-        moveCursor();
-        if (it.id === 'clean') {
-          const res = cleanPet(state);
-          persist();
-          tempPose = 'happy';
-          tempPoseUntil = nowMs() + 1600;
-          showToast(res.message);
-          render();
-        } else {
-          navigate(it.id);
-        }
-      },
+      onClick: () => activateDock(idx),
     });
   });
 
@@ -616,10 +649,17 @@ function renderHome(root) {
     dockCursorIdx = (dockCursorIdx + dir + DOCK_ITEMS.length) % DOCK_ITEMS.length;
     moveCursor();
   };
+  crownConfirmHandler = () => activateDock(dockCursorIdx);
 
   homeTimer = setInterval(() => {
     const ts = nowMs();
     simulateToNow(state, ts);
+    const curPoops = pet.isRunaway ? 0 : Math.min(4, pet.poops || 0);
+    const curBannerMode = getBannerMode(pet);
+    if (curPoops !== initialPoops || curBannerMode !== initialBannerMode) {
+      render();
+      return;
+    }
     subTxt.textContent = `${STAGE_LABELS[pet.stage]} · ${state.coins}C`;
     statusTxt.textContent = bannerText(pet, sp, ts);
     barH.style.width = `${Math.round(68 * Math.max(0, Math.min(1, pet.hunger / 100)))}px`;
@@ -735,19 +775,36 @@ function renderFeed(root) {
     x: 100, y: extraY, w: 136, h: 40, radius: 14, bg: '#06b6d4', color: '#0b101e', size: 15, text: 'BATH CLEAN',
     onClick: () => { const res = cleanPet(state); persist(); showToast(res.message); render(); },
   });
-  addBtn(root, {
-    x: 244, y: extraY, w: 136, h: 40, radius: 14, bg: '#f59e0b', color: '#0b101e', size: 15, text: 'BUY SHOP',
-    onClick: () => navigate('shop'),
-  });
+  if (pet && pet.isRunaway) {
+    addBtn(root, {
+      x: 244, y: extraY, w: 136, h: 40, radius: 14, bg: '#ef4444', color: '#ffffff', size: 14,
+      text: `CALL (${CARE_RULES.runawayTreatCost}C)`,
+      onClick: () => { const res = rescueWithTreat(state); persist(); showToast(res.message); render(); },
+    });
+  } else {
+    addBtn(root, {
+      x: 244, y: extraY, w: 136, h: 40, radius: 14, bg: '#f59e0b', color: '#0b101e', size: 15, text: 'BUY SHOP',
+      onClick: () => navigate('shop'),
+    });
+  }
 }
 
 function renderPlayMenu(root) {
   addHeader(root, 'MINI GAMES', goBack);
   const pet = state.pet;
-  addText(root, { x: 80, y: 64, w: 320, h: 24, size: 16, color: '#facc15', text: `ENERGY: ${Math.round(pet.energy)} (COST ${MINIGAME_ENERGY_COST})` });
+  addText(root, {
+    x: 80, y: 64, w: 320, h: 24, size: 16, color: '#facc15',
+    text: pet ? `ENERGY: ${Math.round(pet.energy)} (COST ${MINIGAME_ENERGY_COST})` : 'NO PET',
+  });
 
   const blocked = !pet || pet.stage === STAGE.EGG || pet.isRunaway || pet.energy < MINIGAME_ENERGY_COST;
-  const blockedMsg = pet.stage === STAGE.EGG ? 'HATCH EGG FIRST!' : pet.isRunaway ? 'RESCUE PET FIRST!' : 'LOW ENERGY!';
+  const blockedMsg = !pet
+    ? 'NO PET'
+    : pet.stage === STAGE.EGG
+      ? 'HATCH EGG FIRST!'
+      : pet.isRunaway
+        ? 'RESCUE PET FIRST!'
+        : 'LOW ENERGY!';
 
   const games = [
     { id: 'catch', label: 'CROWN CATCH', sub: 'FIT + SECRET', bg: '#0ea5e9', fn: () => startCatchGame(root) },
@@ -875,13 +932,16 @@ function startRpsGame(root) {
         }
         scoreTxt.textContent = `YOU ${wins} - ${losses} PET`;
         if (wins >= 2 || losses >= 2) {
-          setTimeout(() => finishGame(root, 'rps', { won: wins > losses, score: wins * 2 }), 650);
+          gameTimeout = setTimeout(() => {
+            gameTimeout = null;
+            finishGame(root, 'rps', { won: wins > losses, score: wins * 2 });
+          }, 650);
         }
       },
     });
   });
 
-  addBtn(root, { x: 170, y: 410, w: 140, h: 42, radius: 21, size: 17, text: 'EXIT', onClick: () => { activeMinigame = null; render(); } });
+  addBtn(root, { x: 170, y: 410, w: 140, h: 42, radius: 21, size: 17, text: 'EXIT', onClick: () => { clearTimers(); activeMinigame = null; render(); } });
 }
 
 function startTrainGame(root) {
@@ -1120,6 +1180,7 @@ function renderGarden(root) {
   if (state.garden.length === 0) {
     addText(root, { x: 78, y: 196, w: 324, h: 72, size: 18, color: '#94a3b8', text: 'YOUR GARDEN IS EMPTY.\nRAISE AN ADULT TO RETIRE!' });
   } else {
+    const canSwap = !pet || pet.stage === STAGE.ADULT;
     const start = gardenPage * perPage;
     for (let i = 0; i < perPage; i += 1) {
       const idx = start + i;
@@ -1133,7 +1194,10 @@ function renderGarden(root) {
       addText(root, { x: 158, y: y + 36, w: 240, h: 18, size: 13, left: true, color: '#94a3b8', text: sp.name });
       addBtn(root, { x: 160, y: y + 58, w: 112, h: 34, radius: 12, bg: '#0ea5e9', color: '#0b101e', size: 14, text: 'VISIT', onClick: () => showToast(visitGardenPet(state, idx).message) });
       addBtn(root, {
-        x: 282, y: y + 58, w: 112, h: 34, radius: 12, bg: '#a855f7', color: '#0b101e', size: 14, text: 'SWAP',
+        x: 282, y: y + 58, w: 112, h: 34, radius: 12,
+        bg: canSwap ? '#a855f7' : '#1e293b',
+        color: canSwap ? '#0b101e' : '#94a3b8',
+        size: 14, text: 'SWAP',
         onClick: () => {
           const res = swapGardenPet(state, idx, nowMs());
           persist();
@@ -1153,6 +1217,10 @@ function renderGarden(root) {
 
 function renderEvolve(root) {
   const pet = state.pet;
+  if (!pet) {
+    navigate('egg-select', { replace: true });
+    return;
+  }
   const title = addText(root, { x: 70, y: 44, w: 340, h: 38, size: 26, color: '#facc15', text: evolveMode === 'ascend' ? 'ASCENDING...' : 'EVOLVING...' });
   const auraBox = el('div');
   root.appendChild(auraBox);
@@ -1236,11 +1304,12 @@ function renderSettings(root) {
 
 // ======================== DECK CONTROLS & GALLERY ========================
 function updateDeckReadout() {
-  const d = new Date(nowMs());
+  const ts = nowMs();
+  const d = new Date(ts);
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
-  document.getElementById('simClock').textContent = `${d.toISOString().slice(0, 10)} ${hh}:${mm}`;
-  const sleeping = isSleepTime(nowMs(), state.settings);
+  document.getElementById('simClock').textContent = `${formatDateKey(ts)} ${hh}:${mm}`;
+  const sleeping = isSleepTime(ts, state.settings);
   const mode = document.getElementById('simClockMode');
   mode.textContent = sleeping ? 'SLEEP HOURS' : 'AWAKE';
   mode.className = sleeping ? 'badge sleep' : 'badge';
@@ -1250,14 +1319,20 @@ function updateDeckReadout() {
 function renderNotifLog() {
   const log = document.getElementById('notifLog');
   if (notifications.length === 0) {
-    log.innerHTML = '<div class="notif-empty">No alerts yet. Try +6h or trigger hunger/evolution.</div>';
+    log.textContent = '';
+    const empty = el('div', null, 'No alerts yet. Try +6h or trigger hunger/evolution.');
+    empty.className = 'notif-empty';
+    log.appendChild(empty);
     return;
   }
-  log.innerHTML = '';
+  log.textContent = '';
   notifications.forEach((n) => {
     const item = el('div');
     item.className = 'notif-item';
-    item.innerHTML = `<strong>[${n.time}] ${n.title}</strong><span>${n.content}</span>`;
+    const strong = el('strong', null, `[${n.time}] ${n.title}`);
+    const span = el('span', null, n.content);
+    item.appendChild(strong);
+    item.appendChild(span);
     log.appendChild(item);
   });
 }
@@ -1305,6 +1380,17 @@ document.getElementById('btnViewWidget').addEventListener('click', () => setView
 document.getElementById('btnHwBack').addEventListener('click', goBack);
 document.getElementById('btnCrownUp').addEventListener('click', () => { if (crownHandler) crownHandler(-1); });
 document.getElementById('btnCrownDown').addEventListener('click', () => { if (crownHandler) crownHandler(1); });
+document.getElementById('btnCrownPress').addEventListener('click', () => { if (crownConfirmHandler) crownConfirmHandler(); });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
+  if (crownConfirmHandler) {
+    e.preventDefault();
+    crownConfirmHandler();
+  }
+});
 
 document.getElementById('watchBezel').addEventListener('wheel', (e) => {
   if (crownHandler) {
@@ -1352,7 +1438,7 @@ document.querySelectorAll('[data-steps]').forEach((btn) => {
     }, nowMs());
     checkAlert();
     persist();
-    showToast(out.rescued ? `${state.pet.name} RESCUED!` : `+${add} steps${out.coinsEarned ? ` (+${out.coinsEarned}C)` : ''}`);
+    showToast(out.rescued ? `${state.pet ? state.pet.name : 'PET'} RESCUED!` : `+${add} steps${out.coinsEarned ? ` (+${out.coinsEarned}C)` : ''}`);
     render();
   });
 });

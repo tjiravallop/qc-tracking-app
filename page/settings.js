@@ -1,5 +1,5 @@
-import { prop } from '@zos/ui';
-import { back, replace } from '@zos/router';
+import { deleteWidget, prop } from '@zos/ui';
+import { back } from '@zos/router';
 import { showToast } from '@zos/interaction';
 import { loadState, resetState, saveState } from '../utils/storage';
 import { readNowMs } from '../utils/sensors';
@@ -14,51 +14,13 @@ function fmtHour(h) {
 Page({
   onInit() {
     this.confirmReset = false;
+    this.toggleWidgets = [];
   },
 
   build() {
     this.state = loadState(readNowMs());
     const s = this.state.settings;
     pageHeader('SETTINGS', () => back());
-
-    this.hapticBtn = makeButton({
-      x: 92,
-      y: 84,
-      w: 296,
-      h: 52,
-      radius: 16,
-      normalColor: s.haptics ? 0x22c55e : COLORS.cardHi,
-      pressColor: COLORS.btnPress,
-      color: s.haptics ? 0x0b101e : COLORS.text,
-      size: 19,
-      text: `HAPTICS: ${s.haptics ? 'ON' : 'OFF'}`,
-      onClick: () => {
-        s.haptics = !s.haptics;
-        saveState(this.state);
-        this.hapticBtn.setProperty(prop.TEXT, `HAPTICS: ${s.haptics ? 'ON' : 'OFF'}`);
-        buzz(this.state, 'light');
-      },
-    });
-
-    this.alertBtn = makeButton({
-      x: 92,
-      y: 148,
-      w: 296,
-      h: 52,
-      radius: 16,
-      normalColor: s.alerts ? 0x0ea5e9 : COLORS.cardHi,
-      pressColor: COLORS.btnPress,
-      color: s.alerts ? 0x0b101e : COLORS.text,
-      size: 19,
-      text: `ALERTS: ${s.alerts ? 'ON' : 'OFF'}`,
-      onClick: () => {
-        s.alerts = !s.alerts;
-        saveState(this.state);
-        syncCareAlarm(this.state);
-        this.alertBtn.setProperty(prop.TEXT, `ALERTS: ${s.alerts ? 'ON' : 'OFF'}`);
-        buzz(this.state, 'light');
-      },
-    });
 
     // Sleep Start Hour
     makeText({ x: 84, y: 222, w: 120, h: 36, size: 17, color: COLORS.muted, text: 'SLEEP START' });
@@ -136,30 +98,84 @@ Page({
       onClick: () => this.adjustHour('sleepEndHour', 1),
     });
 
-    this.resetBtn = makeButton({
+    this.renderControls();
+  },
+
+  renderControls() {
+    for (let i = 0; i < this.toggleWidgets.length; i += 1) {
+      try {
+        deleteWidget(this.toggleWidgets[i]);
+      } catch (e) {
+        // ignore
+      }
+    }
+    this.toggleWidgets = [];
+
+    const s = this.state.settings;
+
+    this.toggleWidgets.push(makeButton({
+      x: 92,
+      y: 84,
+      w: 296,
+      h: 52,
+      radius: 16,
+      normalColor: s.haptics ? 0x22c55e : COLORS.cardHi,
+      pressColor: COLORS.btnPress,
+      color: s.haptics ? 0x0b101e : COLORS.text,
+      size: 19,
+      text: `HAPTICS: ${s.haptics ? 'ON' : 'OFF'}`,
+      onClick: () => {
+        s.haptics = !s.haptics;
+        saveState(this.state);
+        this.renderControls();
+        buzz(this.state, 'light');
+      },
+    }));
+
+    this.toggleWidgets.push(makeButton({
+      x: 92,
+      y: 148,
+      w: 296,
+      h: 52,
+      radius: 16,
+      normalColor: s.alerts ? 0x0ea5e9 : COLORS.cardHi,
+      pressColor: COLORS.btnPress,
+      color: s.alerts ? 0x0b101e : COLORS.text,
+      size: 19,
+      text: `ALERTS: ${s.alerts ? 'ON' : 'OFF'}`,
+      onClick: () => {
+        s.alerts = !s.alerts;
+        saveState(this.state);
+        syncCareAlarm(this.state);
+        this.renderControls();
+        buzz(this.state, 'light');
+      },
+    }));
+
+    this.toggleWidgets.push(makeButton({
       x: 112,
       y: 342,
       w: 256,
       h: 50,
       radius: 16,
-      normalColor: 0x7f1d1d,
+      normalColor: this.confirmReset ? 0xef4444 : 0x7f1d1d,
       pressColor: 0xef4444,
       color: 0xffffff,
       size: 18,
-      text: 'RESET SAVE DATA',
+      text: this.confirmReset ? 'TAP AGAIN TO RESET!' : 'RESET SAVE DATA',
       onClick: () => {
         if (!this.confirmReset) {
           this.confirmReset = true;
-          this.resetBtn.setProperty(prop.TEXT, 'TAP AGAIN TO RESET!');
+          this.renderControls();
           showToast({ content: 'TAP AGAIN TO WIPE SAVE' });
           buzz(this.state, 'medium');
           return;
         }
         resetState(readNowMs());
         showToast({ content: 'SAVE RESET!' });
-        replace({ url: 'page/egg-select' });
+        back();
       },
-    });
+    }));
   },
 
   adjustHour(key, delta) {

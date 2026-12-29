@@ -33,18 +33,44 @@ Page({
       text: `COINS: ${this.state.coins}C`,
     });
 
+    this.tabItemsBtn = null;
+    this.tabThemesBtn = null;
+
+    this.renderRows();
+  },
+
+  renderTabs() {
+    if (this.tabItemsBtn) {
+      try {
+        deleteWidget(this.tabItemsBtn);
+      } catch (e) {
+        // ignore
+      }
+      this.tabItemsBtn = null;
+    }
+    if (this.tabThemesBtn) {
+      try {
+        deleteWidget(this.tabThemesBtn);
+      } catch (e) {
+        // ignore
+      }
+      this.tabThemesBtn = null;
+    }
+
+    const itemsActive = this.tab === 'items';
     this.tabItemsBtn = makeButton({
       x: 96,
       y: 94,
       w: 138,
       h: 40,
       radius: 20,
-      normalColor: COLORS.blue,
+      normalColor: itemsActive ? COLORS.blue : COLORS.cardHi,
       pressColor: COLORS.btnPress,
-      color: 0x0b101e,
+      color: itemsActive ? 0x0b101e : COLORS.text,
       size: 17,
       text: 'ITEMS',
       onClick: () => {
+        if (this.tab === 'items') return;
         this.tab = 'items';
         this.renderRows();
       },
@@ -55,18 +81,17 @@ Page({
       w: 138,
       h: 40,
       radius: 20,
-      normalColor: COLORS.cardHi,
+      normalColor: !itemsActive ? COLORS.blue : COLORS.cardHi,
       pressColor: COLORS.btnPress,
-      color: COLORS.text,
+      color: !itemsActive ? 0x0b101e : COLORS.text,
       size: 17,
       text: 'THEMES',
       onClick: () => {
+        if (this.tab === 'themes') return;
         this.tab = 'themes';
         this.renderRows();
       },
     });
-
-    this.renderRows();
   },
 
   clearRows() {
@@ -81,6 +106,7 @@ Page({
   },
 
   renderRows() {
+    this.renderTabs();
     this.clearRows();
     this.coinsText.setProperty(prop.TEXT, `COINS: ${this.state.coins}C`);
 
@@ -92,9 +118,9 @@ Page({
         const y = 148 + i * 62;
         this.rows.push(createWidget(widget.IMG, {
           x: 78,
-          y: y + 4,
-          w: 44,
-          h: 44,
+          y: y + 2,
+          w: 48,
+          h: 48,
           src: `ui/${food.icon}.png`,
         }));
         const tag = id === 'protein' ? 'FIT' : id === 'salad' ? 'GNT' : id === 'candy' ? 'SEC' : 'CURE';

@@ -1587,7 +1587,7 @@ export const UI_SPRITES = {
       '......opsssssrrrpo......',
       '......opssssrrsrpo......',
       '......opssssssrrpo......',
-      '......odddddddddd0......',
+      '......oddddddddddo......',
       '.......oooooooooo.......',
       '........................',
       '...cc......cc......cc...',
@@ -1599,8 +1599,6 @@ export const UI_SPRITES = {
     ],
   },
 };
-
-UI_SPRITES.runaway.grid[15] = '......oddddddddddo......';
 
 // ======================= AMOLED 120x120 BACKGROUND RENDERERS =======================
 // Designed for 480x480 round AMOLED: pure/near black sky & calm center so pets shine and battery stays low.
@@ -1617,8 +1615,8 @@ export function renderBackgroundPixel(bgId, x, y) {
     // Deep twilight black sky with tiny stars & subtle mossy pixel horizon
     if (y < 68) {
       if (y > 46) return [4, 16, 12, 255];
-      if (hash % 211 === 0 && y > 10) return [180, 255, 220, 255];
-      if (hash % 397 === 0 && y > 8) return [250, 240, 150, 255];
+      if (hash % 211 === 0 && y > 24) return [180, 255, 220, 255];
+      if (hash % 397 === 0 && y > 24) return [250, 240, 150, 255];
       return [0, 0, 0, 255];
     }
     const hill = 68 + Math.round(Math.sin(x * 0.14) * 3);
@@ -1663,9 +1661,9 @@ export function renderBackgroundPixel(bgId, x, y) {
   if (bgId === 'beach') {
     // Starry dark ocean night + sparkling shoreline & warm sand band
     if (y < 58) {
-      if (hash % 233 === 0 && y > 10) return [224, 242, 254, 255];
-      if (x > 84 && x < 96 && y > 18 && y < 30) {
-        const md = Math.sqrt((x - 90) * (x - 90) + (y - 24) * (y - 24));
+      if (hash % 233 === 0 && y > 24) return [224, 242, 254, 255];
+      if (x > 88 && x < 100 && y > 28 && y < 40) {
+        const md = Math.sqrt((x - 94) * (x - 94) + (y - 34) * (y - 34));
         if (md < 5.5) return [254, 249, 195, 255];
       }
       return [0, 4, 14, 255];
@@ -1693,7 +1691,7 @@ export function renderBackgroundPixel(bgId, x, y) {
       }
       if (pd < 4.5) return y < 29 ? [192, 132, 252, 255] : [126, 34, 206, 255];
     }
-    if (hash % 131 === 0 && dist < 56) {
+    if (hash % 131 === 0 && dist < 56 && y > 24) {
       if (hash % 3 === 0) return [192, 132, 252, 255];
       if (hash % 3 === 1) return [125, 211, 252, 255];
       return [255, 255, 255, 255];

@@ -5,6 +5,24 @@ import { readNowMs } from '../utils/sensors';
 import { feedPet, getShortStatusLabel, simulateToNow } from '../shared/engine';
 
 // Shortcut Card (AppWidget) — flat widgets only (NO GROUP, SCROLL_LIST, or VIEW_CONTAINER)
+function setWidgetBar(barWidget, x, y, barW, pct, color) {
+  if (!barWidget) return;
+  const fw = Math.round(barW * Math.max(0, Math.min(1, pct)));
+  if (fw <= 0) {
+    barWidget.setProperty(prop.VISIBLE, false);
+    return;
+  }
+  barWidget.setProperty(prop.VISIBLE, true);
+  barWidget.setProperty(prop.MORE, {
+    x,
+    y,
+    w: fw,
+    h: 12,
+    radius: Math.min(6, Math.floor(fw / 2)),
+    color,
+  });
+}
+
 AppWidget({
   onInit() {
     this.refs = {};
@@ -38,6 +56,7 @@ AppWidget({
         y: 52,
         w: 112,
         h: 112,
+        auto_scale: true,
         src: pet
           ? pet.isRunaway
             ? 'ui/runaway.png'
@@ -76,21 +95,23 @@ AppWidget({
       this.refs.hunger = createWidget(widget.FILL_RECT, {
         x: 146,
         y: 88,
-        w: pet ? Math.round(barW * Math.max(0, Math.min(1, pet.hunger / 100))) : 0,
+        w: 1,
         h: 12,
-        radius: 6,
+        radius: 0,
         color: 0x4ade80,
       });
+      setWidgetBar(this.refs.hunger, 146, 88, barW, pet ? pet.hunger / 100 : 0, 0x4ade80);
 
       createWidget(widget.FILL_RECT, { x: 146, y: 112, w: barW, h: 12, radius: 6, color: 0x1e293b });
       this.refs.happy = createWidget(widget.FILL_RECT, {
         x: 146,
         y: 112,
-        w: pet ? Math.round(barW * Math.max(0, Math.min(1, pet.happiness / 100))) : 0,
+        w: 1,
         h: 12,
-        radius: 6,
+        radius: 0,
         color: 0xf472b6,
       });
+      setWidgetBar(this.refs.happy, 146, 112, barW, pet ? pet.happiness / 100 : 0, 0xf472b6);
 
       const btnW = Math.floor((barW - 12) / 2);
       createWidget(widget.BUTTON, {
@@ -138,14 +159,8 @@ AppWidget({
       const res = feedPet(state, 'basic', nowMs);
       saveState(state);
       this.refs.status.setProperty(prop.TEXT, res.ok ? 'YUM! +MEAL' : res.message);
-      this.refs.hunger.setProperty(
-        prop.W,
-        Math.round(barW * Math.max(0, Math.min(1, state.pet.hunger / 100)))
-      );
-      this.refs.happy.setProperty(
-        prop.W,
-        Math.round(barW * Math.max(0, Math.min(1, state.pet.happiness / 100)))
-      );
+      setWidgetBar(this.refs.hunger, 146, 88, barW, state.pet.hunger / 100, 0x4ade80);
+      setWidgetBar(this.refs.happy, 146, 112, barW, state.pet.happiness / 100, 0xf472b6);
     } catch (e) {
       push({ url: 'page/index', params: 'action=quickfeed' });
     }
@@ -165,8 +180,8 @@ AppWidget({
         pet.isRunaway ? 'ui/runaway.png' : `pets/${pet.speciesId}_thumb.png`
       );
       if (this.barW) {
-        this.refs.hunger.setProperty(prop.W, Math.round(this.barW * Math.max(0, Math.min(1, pet.hunger / 100))));
-        this.refs.happy.setProperty(prop.W, Math.round(this.barW * Math.max(0, Math.min(1, pet.happiness / 100))));
+        setWidgetBar(this.refs.hunger, 146, 88, this.barW, pet.hunger / 100, 0x4ade80);
+        setWidgetBar(this.refs.happy, 146, 112, this.barW, pet.happiness / 100, 0xf472b6);
       }
     } catch (e) {
       // ignore

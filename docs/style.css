@@ -258,6 +258,15 @@ body {
   font-weight: 800;
   color: #f8fafc;
   writing-mode: vertical-rl;
+  cursor: pointer;
+}
+
+.hw-crown-knob:hover {
+  border-color: #38bdf8;
+}
+
+.hw-crown-knob:active {
+  transform: scale(0.96);
 }
 
 .hw-back-btn {
